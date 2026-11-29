@@ -1,0 +1,212 @@
+#!/bin/sh
+# Git pre-push hook for public repositories: what leaves must not carry personal data.
+# Enable it once per clone:   git config core.hooksPath <path to this folder>
+# Self-test:                  sh git-hooks/pre-push --test
+#
+# Only the commits the remote does not have yet are checked, and of those only what is new:
+# added lines, messages, file names, author and committer. It blocks the push and says commit,
+# file and line for:
+#   - author or committer emails that are not GitHub noreply addresses;
+#   - paths into a user folder (C:\Users\<name>, /c/Users/<name>, /home/<name>, /Users/<name>);
+#     "user", "username", "you", "Public" and "Default" are allowed, as in examples;
+#   - private words, one per line in .git/info/private-words.txt (inside .git it is never
+#     pushed, so this public hook names none). Whole words, any case;
+#   - files that must not be published: .exe .sig .bin .pfx .pem .key .p12.
+#
+# Messages are ASCII: the Windows console does not show sh's UTF-8 well.
+
+if [ "$1" = "--test" ]; then
+    self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+    T=$(mktemp -d) || exit 1
+    trap 'rm -rf "$T"' EXIT
+    git init -q --bare -b main "$T/remote.git" && git clone -q "$T/remote.git" "$T/w" 2>/dev/null || exit 1
+    cd "$T/w" || exit 1
+    git config core.autocrlf false
+    git config user.name tester
+    git config user.email 1+tester@users.noreply.github.com
+    git config core.hooksPath "$(dirname "$self")"
+    # The base commit is pushed before the words exist, so a later removal can be tested.
+    printf 'base\nsecretword\n' > README.md && git add README.md && git commit -q -m base && git push -q origin main 2>/dev/null || exit 1
+    printf '# test words\nsecretword\n\n  Acme Corp  \r\n' > .git/info/private-words.txt
+    ok=0; ko=0; n=0
+    # expected exit, label, then the commands that make the commit (run in the clone)
+    case_() {
+        exp=$1; label=$2; shift 2
+        n=$((n + 1))
+        git checkout -q -b "case$n" main
+        "$@" >/dev/null 2>&1
+        git push -q origin "case$n" >/dev/null 2>&1
+        r=$?; [ $r != 0 ] && r=1
+        if [ "$r" = "$exp" ]; then ok=$((ok + 1)); else ko=$((ko + 1)); echo "WRONG ($r instead of $exp): $label"; fi
+        git checkout -q main
+    }
+    add() { printf '%s\n' "$2" > "$1" && git add -- "$1" && git commit -q -m "${3:-add $1}"; }
+    case_ 0 "clean commit"                       add a.txt "hello"
+    # The user name is joined at run time, or this file would block its own push.
+    who=alice
+    case_ 1 "Windows path with a user name"      add a.txt "see C:\\Users\\$who\\notes"
+    case_ 1 "Windows path, forward slashes"      add a.txt "C:/Users/$who/x"
+    case_ 1 "Windows path, doubled backslashes"  add a.c "\"C:\\\\\\\\Users\\\\\\\\$who\\\\\\\\x\""
+    case_ 1 "Git Bash path"                      add a.txt "cd /c/Users/$who/src"
+    case_ 1 "Linux home"                         add a.txt "cp /home/$who/.bashrc ."
+    case_ 1 "macOS home"                         add a.txt "open /Users/$who/Desktop"
+    case_ 0 "example user folders"               add a.txt 'C:\Users\user\x and C:\Users\Public and /home/username/x and C:\Users\<name>'
+    case_ 0 "env variable paths"                 add a.txt '%USERPROFILE%\x and $HOME/x'
+    case_ 1 "private word in a line"             add a.txt "the SecretWord is here"
+    case_ 1 "private phrase in a line"           add a.txt "made at acme corp, 2026"
+    case_ 0 "private word inside a longer word"  add a.txt "secretwords secretwordy"
+    case_ 1 "private word in the message"        add a.txt "fine" "fix for secretword"
+    case_ 1 "private word in a file name"        add secretword.txt "fine"
+    case_ 1 "forbidden file"                     add tool.exe "x"
+    case_ 1 "key file"                           add deploy.pem "x"
+    case_ 1 "author email not anonymous"         sh -c 'echo x > a.txt && git add a.txt && git -c user.email=alice@example.com commit -q -m x'
+    case_ 0 "private word only in a removed line" sh -c 'sed -i "/secretword/d" README.md && git add README.md && git commit -q -m y'
+    # A branch whose commits the remote already has: nothing to check.
+    n=$((n + 1)); git branch -q "case$n" main
+    git push -q origin "case$n" >/dev/null 2>&1 && ok=$((ok + 1)) || { ko=$((ko + 1)); echo "WRONG: branch already on the remote"; }
+    # Deleting a branch on the remote.
+    git push -q origin --delete case1 >/dev/null 2>&1 && ok=$((ok + 1)) || { ko=$((ko + 1)); echo "WRONG: branch deletion"; }
+    # Without the words file the push passes, with a warning.
+    mv .git/info/private-words.txt "$T/words"
+    git checkout -q -b nowords main && add a.txt "secretword" >/dev/null 2>&1
+    if git push -q origin nowords 2>"$T/err"; then
+        if grep -q "private-words.txt" "$T/err"; then ok=$((ok + 1)); else ko=$((ko + 1)); echo "WRONG: no warning without the words file"; fi
+    else ko=$((ko + 1)); echo "WRONG: blocked without the words file"; fi
+    echo "tests: $ok passed, $ko wrong"
+    [ "$ko" = 0 ]; exit
+fi
+
+t=$(mktemp -d) || exit 1
+trap 'rm -rf "$t"' EXIT
+
+remote=$1
+: > "$t/commits"
+while read -r local_ref local_sha remote_ref remote_sha; do
+    # A sha made only of zeros (40 with SHA-1, 64 with SHA-256) means "nothing".
+    case $local_sha in *[!0]*) ;; *) continue ;; esac   # deletion: nothing leaves
+    case $remote_sha in
+        *[!0]*)
+            # If the remote sha is not here (someone else's push, not fetched yet), the range
+            # cannot be computed: fall back to the new-branch case.
+            if git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+                git rev-list "$remote_sha..$local_sha" >> "$t/commits" || exit 1
+                continue
+            fi ;;
+    esac
+    # New branch: the commits no branch of the remote contains yet.
+    git rev-list "$local_sha" --not --remotes="$remote" >> "$t/commits" || exit 1
+done
+
+[ -s "$t/commits" ] || exit 0
+
+# Private words: without comments, empty lines, surrounding spaces, the BOM and the CR that
+# Notepad may add (with a CR at the end a word would never be found).
+words=$(git rev-parse --git-path info/private-words.txt)
+if [ -f "$words" ]; then
+    sed -e '1s/^\xEF\xBB\xBF//' -e 's/\r$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' \
+        -e '/^#/d' -e '/^$/d' "$words" > "$t/words"
+else
+    : > "$t/words"
+    echo "zw pre-push: warning: $words is missing, private words are not checked. Create it with one word per line (user name, real name, server...; # for comments)." >&2
+fi
+
+# Paths into a user folder: X:\Users\<name>, X:/Users/<name> (also with doubled backslashes),
+# /x/Users/<name> (Git Bash), /Users/<name> (macOS), /home/<name>. The name starts with a letter
+# or digit, so <name> and %USERNAME% pass. Example names are allowed.
+path='(([A-Za-z]:|(^|[^[:alnum:]])/[A-Za-z])[\\/]+users|(^|[^[:alnum:]])/(users|home))[\\/]+[[:alnum:]_]'
+allowed='s#([\\/])((users|home)[\\/]+(user|username|you|public|default)([^[:alnum:]_.-]|$))#\1-\2#Ig'
+
+forbidden='\.(exe|sig|bin|pfx|pem|key|p12)$'
+
+empty=$(git hash-object -t tree /dev/null)
+found=0
+email=0
+
+# Reads a -U0 diff and writes each added line: "file:line" to fd 3 and the text to fd 4.
+# Lines starting with "+++" are headers only before the first "@@" of each file.
+annotate() {
+    file=; n=0; head=0
+    while IFS= read -r l; do
+        if [ $head = 1 ]; then
+            case $l in
+                '+++ '*) file=${l#'+++ '}; file=${file#b/} ;;
+                '@@'*) head=0; n=${l#*+}; n=${n%%[ ,]*} ;;
+            esac
+        else
+            case $l in
+                'diff --git '*) head=1 ;;
+                '@@'*) n=${l#*+}; n=${n%%[ ,]*} ;;
+                '+'*) printf '%s:%s\n' "$file" "$n" >&3; printf '%s\n' "${l#+}" >&4; n=$((n + 1)) ;;
+            esac
+        fi
+    done
+}
+
+# Adds stdin lines to fd 3/4 with the position $1, numbered when $2 is "number".
+append() {
+    n=1
+    while IFS= read -r l; do
+        if [ "$2" = number ]; then printf '%s:%s\n' "$1" "$n" >&3; else printf '%s\n' "$1" >&3; fi
+        printf '%s\n' "$l" >&4; n=$((n + 1))
+    done
+}
+
+for c in $(cat "$t/commits"); do
+    git log -1 --no-show-signature --format='%h%n%ae%n%ce%n%an%n%cn' "$c" > "$t/info"
+    { IFS= read -r h; IFS= read -r ae; IFS= read -r ce; IFS= read -r an; IFS= read -r cn; } < "$t/info"
+
+    for role in author committer; do
+        if [ $role = author ]; then e=$ae; else e=$ce; fi
+        if ! printf '%s\n' "$e" | grep -q -i -E '^[^@]+@users\.noreply\.github\.com$|^noreply@github\.com$'; then
+            echo "zw pre-push: $h $role email is not a GitHub noreply address: $e" >&2
+            found=1; email=1
+        fi
+    done
+
+    base=$(git rev-parse -q --verify "$c^1") || base=$empty
+    : > "$t/pos"; : > "$t/text"
+    {
+        printf '%s\n' "$an" | append "author"
+        printf '%s\n' "$cn" | append "committer"
+        git log -1 --no-show-signature --format=%B "$c" | append "message" number
+        git -c core.quotepath=off diff --name-only --no-renames --diff-filter=d "$base" "$c" > "$t/names"
+        append "file name" < "$t/names"
+        # The diff is walked line by line (slow in sh) only if it has something to report.
+        git -c core.quotepath=off diff --no-color --no-ext-diff --no-textconv --no-renames -U0 \
+            --src-prefix=a/ --dst-prefix=b/ "$base" "$c" > "$t/diff"
+        if sed -E "$allowed" "$t/diff" | grep -a -q -i -E "$path" ||
+           { [ -s "$t/words" ] && grep -a -q -i -w -F -f "$t/words" "$t/diff"; }; then
+            annotate < "$t/diff"
+        fi
+    } 3>> "$t/pos" 4>> "$t/text"
+
+    sed -E "$allowed" "$t/text" | grep -a -n -i -E "$path" | sed 's/:.*/:path with a user name/' > "$t/lines"
+    if [ -s "$t/words" ]; then
+        grep -a -n -i -w -F -f "$t/words" "$t/text" | sed 's/:.*/:private word/' >> "$t/lines"
+    fi
+    grep -a -n -i -E "$forbidden" "$t/names" | sed 's/^\([0-9]*\):.*/\1:file not to publish/' > "$t/files"
+
+    k=0
+    while IFS=: read -r i why; do
+        k=$((k + 1))
+        if [ $k -gt 20 ]; then echo "zw pre-push: $h ... and more lines" >&2; break; fi
+        pos=$(sed -n "${i}p" "$t/pos")
+        line=$(sed -n "${i}{s/^[[:space:]]*//;s/^\(.\{100\}\).*/\1.../;p;}" "$t/text")
+        echo "zw pre-push: $h $pos: $why: $line" >&2
+        found=1
+    done < "$t/lines"
+    while IFS=: read -r i why; do
+        echo "zw pre-push: $h $(sed -n "${i}p" "$t/names"): $why" >&2
+        found=1
+    done < "$t/files"
+done
+
+if [ $found = 1 ]; then
+    echo "zw pre-push: push blocked: the outgoing commits carry data not to publish (above)." >&2
+    if [ $email = 1 ]; then
+        echo "zw pre-push: for the email: git config user.email <id>+<user>@users.noreply.github.com, then git commit --amend --reset-author." >&2
+    fi
+    echo "zw pre-push: fix the commits (git commit --amend for the last one, an interactive rebase for older ones) and push again." >&2
+    exit 1
+fi
+exit 0
