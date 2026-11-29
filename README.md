@@ -1,8 +1,8 @@
 # zw
 
 `zw` (zyruel-workflow) is a Claude Code plugin with a personal way of working: the pieces that
-should be the same in every project. It is young: today it has the base hooks, the session skills
-and the context band.
+should be the same in every project. It is young: today it has the base hooks, the session skills,
+the review of a work cycle and the context band.
 
 ## Install
 
@@ -55,8 +55,6 @@ Write this line yourself: the guard does not let Claude add, change or remove it
 
 **Project rules:** a project adds its own checks with its own `PreToolUse` hook in
 `.claude/settings.json`. Claude Code runs every matching hook, and a block from any of them wins.
-
-Self-test: `bash hooks/guard.sh --test`.
 
 ### Session skills
 
@@ -123,28 +121,7 @@ the plugin loaded from a folder (`--plugin-dir`, `CLAUDE_CODE_PLUGIN_DIRS`) the 
 ```
 
 The band is a mod (a hooks module, `hooks/register.tsx`): it needs a Claude Code that loads
-mods, and an organization can turn them off (`allowManagedModsOnly`). Tests:
-`claude plugin test .`.
-
-### Personal data check for public repositories
-
-`git-hooks/pre-push` checks the commits that are about to leave: GitHub noreply emails only, no
-paths into a user folder (`C:\Users\<name>`, `/home/<name>`), none of your private words, no
-executables or keys. Private words go one per line in `.git/info/private-words.txt`, which is
-never pushed. Enable it once per clone:
-
-```shell
-git config core.hooksPath <path to zw>/git-hooks
-```
-
-Self-test: `sh git-hooks/pre-push --test`.
-
-## Develop
-
-Load the plugin from a local clone instead of the installed copy: `claude --plugin-dir <path>`,
-or the absolute path in `CLAUDE_CODE_PLUGIN_DIRS`. Check it with
-`claude plugin validate <path>`. A skill added to the clone during a session is not seen by
-that session: to try it at once, run `claude -p "/zw:<skill>"` in a copy of a project.
+mods, and an organization can turn them off (`allowManagedModsOnly`).
 
 ## License
 

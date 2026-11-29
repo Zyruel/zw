@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- The repository holds only the plugin: the tests of the context band and of the guard, and
+  the `git-hooks/pre-push` check for public repositories, are no longer part of it. Skills,
+  hooks and the context band are the same as in 0.4.0.
+
 ## 0.4.0
 
 - `nuovo-progetto`: sets up a project for the base (documents index, seven document types,
