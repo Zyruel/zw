@@ -1,5 +1,5 @@
 ---
-name: decisione
+name: decide
 description: Ask the user to make a choice and record it - only what is the user's to decide, one choice per question, at most four at a time, the reason asked, the decision written with its state and the options not chosen kept. Use whenever a session needs the user to decide a rule, a design point, a name or anything the documents mark as theirs.
 ---
 

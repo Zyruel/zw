@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0
+
+- The skills have English names. The old names no longer work: Claude Code has no alias for a
+  renamed skill.
+
+  | Before | Now |
+  | --- | --- |
+  | `/zw:bilancio` | `/zw:review` |
+  | `/zw:brief-sessione` | `/zw:brief` |
+  | `/zw:chiudi-sessione` | `/zw:close` |
+  | `/zw:correzione` | `/zw:fix` |
+  | `/zw:decisione` | `/zw:decide` |
+  | `/zw:nuovo-progetto [adotta]` | `/zw:new-project [adopt]` |
+  | `/zw:prossimo` | `/zw:next` |
+
+- `review` reads its settings from `.claude/review.json` (was `.claude/bilancio.json`) and
+  writes to `locale/reviews/` (was `locale/bilanci/`). Rename the file and move the folder in
+  your projects: the previous report is read from there.
+- The context band's hand-over button now writes `/zw:brief ...`.
+
 ## 0.4.1
 
 - The repository holds only the plugin: the tests of the context band and of the guard, and

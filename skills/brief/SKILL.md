@@ -1,5 +1,5 @@
 ---
-name: brief-sessione
+name: brief
 description: Write a brief that hands work to a new session - either a new prompt for the project's queue, or a hand-over of the current task when the context is full or the subject changes. Same model as the project's prompts, only what the new session cannot find by itself. Use when the user asks to pass the work on, split off a task, or write a prompt for later.
 argument-hint: "[what to hand over]"
 ---

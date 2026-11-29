@@ -1,5 +1,5 @@
 ---
-name: bilancio
+name: review
 description: Review of a work cycle of the project (between two releases, or from a date) - a script collects the data from the Claude Code transcripts and git (sessions, errors by category, repeated commands, inline Python, context, skills, files touched), then Claude checks the proposals of the previous review, judges process, decisions, skills, scripts, permissions and hooks, and writes numbered proposals in a private report. Only the proposals the user chooses are applied. Optional argument - the version (tag), or --since YYYY-MM-DD.
 argument-hint: "[version [previous]] | --since YYYY-MM-DD"
 disable-model-invocation: true
@@ -43,7 +43,7 @@ From the project folder:
 python -I -X utf8 ${CLAUDE_SKILL_DIR}/collect.py <arguments of step 1>
 ```
 
-It writes `locale/bilanci/<cycle>-data.md` (to read) and `<cycle>-data.json` (for the next
+It writes `locale/reviews/<cycle>-data.md` (to read) and `<cycle>-data.json` (for the next
 review's comparison). Options: `--out` another folder, `--config` another config file,
 `--compare` a given previous cycle, `--transcripts` another transcripts folder.
 
@@ -54,7 +54,7 @@ review's comparison). Options: `--out` another folder, `--config` another config
   saying that half of the data is missing.
 - **Error categories:** built in at the top of `collect.py`, for what is the same in every
   project (Claude Code tools, permissions, shell, Python). A project adds its own in
-  `.claude/bilancio.json`, tried first:
+  `.claude/review.json`, tried first:
   ```json
   {
     "categories": [["regular expression", "label, {0} for the first group"]],
@@ -73,7 +73,7 @@ review's comparison). Options: `--out` another folder, `--config` another config
   hooks and `.claude/settings.json`.
 - The documents of open items, ideas and decisions: what the cycle added or removed
   (`git diff <range> -- <file>`).
-- The previous report (`locale/bilanci/<previous>.md`): the proposals chosen and rejected, and
+- The previous report (`locale/reviews/<previous>.md`): the proposals chosen and rejected, and
   the numbers they named.
 - **Sessions to look into** (the most errors, tokens or correcting messages): first the user's
   messages in the data file, then the dialog of the session:
@@ -115,7 +115,7 @@ For each area answer with the evidence; an area with nothing to say gets "nothin
 
 ## 6. The report
 
-In `locale/bilanci/<cycle>.md`, in the language of the project's documents:
+In `locale/reviews/<cycle>.md`, in the language of the project's documents:
 
 ```
 # Review of the cycle <previous> → <version> (or <from date> → <to date>), <yyyy-mm-dd>

@@ -64,12 +64,12 @@ skill names are Italian, the text is English.
 
 | Skill | What it does |
 | --- | --- |
-| `/zw:prossimo [n]` | Shows the prompt queue (`docs/prompt/`): what can start, what is in progress, what waits and on what. Marks the chosen prompt in progress and starts it. |
-| `/zw:chiudi-sessione` | Runs the checks, compares point by point the request with what is done and not verified, updates the documents, closes the prompt (removes its file and its row), two-line retrospective. |
-| `/zw:brief-sessione` | Writes a new prompt for the queue, or hands the current task over to a new session. |
-| `/zw:decisione` | Asks the user one choice per question, at most four, asks the reason, writes the decision and keeps the options not chosen. |
-| `/zw:correzione` | A fix: first a check that fails, then the fix, the same fact in one place, all the checks run again. |
-| `/zw:nuovo-progetto [adotta]` | Sets up a project: the documents index, the seven document types, the prompt queue, `locale/` ignored by git, the review config. With `adotta`, for a project that exists: maps its documents onto the types, proposes only what is missing, rewrites nothing, and lists what its CLAUDE.md and skills repeat of the base, to remove with your yes. |
+| `/zw:next [n]` | Shows the prompt queue (`docs/prompt/`): what can start, what is in progress, what waits and on what. Marks the chosen prompt in progress and starts it. |
+| `/zw:close` | Runs the checks, compares point by point the request with what is done and not verified, updates the documents, closes the prompt (removes its file and its row), two-line retrospective. |
+| `/zw:brief` | Writes a new prompt for the queue, or hands the current task over to a new session. |
+| `/zw:decide` | Asks the user one choice per question, at most four, asks the reason, writes the decision and keeps the options not chosen. |
+| `/zw:fix` | A fix: first a check that fails, then the fix, the same fact in one place, all the checks run again. |
+| `/zw:new-project [adopt]` | Sets up a project: the documents index, the seven document types, the prompt queue, `locale/` ignored by git, the review config. With `adopt`, for a project that exists: maps its documents onto the types, proposes only what is missing, rewrites nothing, and lists what its CLAUDE.md and skills repeat of the base, to remove with your yes. |
 
 **The prompt queue** is a folder `docs/prompt/` with one file per prompt (a task for one
 session) and a `README.md` with the queue table and the prompt model. Each prompt starts
@@ -78,7 +78,7 @@ prompts it can run in parallel with. A closed prompt leaves the folder and stays
 
 ### Review of a work cycle
 
-`/zw:bilancio [version [previous]]` or `/zw:bilancio --since YYYY-MM-DD`, at the end of a
+`/zw:review [version [previous]]` or `/zw:review --since YYYY-MM-DD`, at the end of a
 cycle, in a new session. A script reads the Claude Code transcripts of the project and its git
 history, read only, and measures sessions, errors by category, repeated commands and
 sequences, inline Python, context (mean, first turn, peak, share over 400k tokens), skills,
@@ -88,11 +88,11 @@ decisions, skills, scripts, permissions and hooks, and writes numbered proposals
 you choose are applied.
 
 The data and the report hold your messages and paths of your machine: they go to
-`locale/bilanci/`, and the script refuses to write there until git ignores that folder. Words
+`locale/reviews/`, and the script refuses to write there until git ignores that folder. Words
 in `.git/info/private-words.txt` are masked, and your home folder becomes `~`.
 
 A project adds its own error categories, a build command to count and the paths of its
-process files in `.claude/bilancio.json`:
+process files in `.claude/review.json`:
 
 ```json
 {
@@ -109,7 +109,7 @@ To look into one session without reading its transcript: `collect.py --dialog <s
 Above the prompt box a row shows how much of the context window the session uses, read after
 every turn (`Context 143k of 1M`). Long sessions cost more on every call, so the row turns to a
 warning past 200 thousand tokens, and past 300 thousand it offers **Prepare hand-over**: the
-button puts `/zw:brief-sessione hand-over of the current task to a new session` in the prompt
+button puts `/zw:brief hand-over of the current task to a new session` in the prompt
 box, ahead of anything you had typed, and you send it. The band makes no model calls.
 
 The two thresholds are plugin options, in thousands of tokens: `context_warn_k` and

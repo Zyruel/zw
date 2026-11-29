@@ -1,5 +1,5 @@
 ---
-name: prossimo
+name: next
 description: Pick the next piece of work from the project's prompt queue (docs/prompt/) - show the ready prompts with their dependencies and the ones in progress, mark the chosen one "in progress" and start it. Use at the start of a session, when the user asks what is next, or names a prompt number to work on.
 argument-hint: "[prompt number]"
 ---
@@ -46,9 +46,9 @@ question, the recommended one first: the one that unblocks the most others).
 ## 3. Start the work
 
 1. Read only what the prompt lists under "to read", then its steps.
-2. If the prompt lists choices for the user, ask them first (skill `decisione`).
+2. If the prompt lists choices for the user, ask them first (skill `decide`).
 3. Work the steps. The project's own documents say how to verify and what not to touch.
-4. When the work is done, close with the skill `chiudi-sessione`.
+4. When the work is done, close with the skill `close`.
 
 If the user wants a parallel prompt started too, it runs in its own session: tell them to
 open one and run this skill there with the number.

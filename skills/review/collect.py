@@ -1,4 +1,4 @@
-"""Collect the data of one work cycle of a project, for the zw:bilancio skill.
+"""Collect the data of one work cycle of a project, for the zw:review skill.
 
 Usage, from the project folder (any folder inside the repository):
     python -I -X utf8 collect.py [VERSION [PREVIOUS]] [--since DATE] [--until DATE]
@@ -14,7 +14,7 @@ The cycle:
 
 It reads the Claude Code transcripts of the project (~/.claude/projects, or CLAUDE_CONFIG_DIR)
 and the git history, read only, and writes <out>/<cycle>-data.md and <cycle>-data.json.
-The output folder (default locale/bilanci) must be ignored by git when it is inside the
+The output folder (default locale/reviews) must be ignored by git when it is inside the
 repository: the data file holds the user's messages and paths of the machine. Words listed in
 .git/info/private-words.txt (or parole-private.txt) are masked, and the home folder becomes ~.
 
@@ -39,7 +39,7 @@ import sys
 #
 # The raw text of an error changes (paths, numbers), its cause does not. Each entry is
 # (regular expression, label); the label may use the groups of the expression ({0}). The first
-# match wins. A project adds its own categories in .claude/bilancio.json (key "categories",
+# match wins. A project adds its own categories in .claude/review.json (key "categories",
 # same shape): they are tried before these. An error that matches nothing is grouped by its
 # normalized first line, as "other: ...". When an "other:" line repeats, add a category.
 CATEGORIES = [
@@ -80,11 +80,11 @@ CATEGORIES = [
 ]
 
 # Files that describe how the project works, not what it does: their changes are listed apart.
-# A project replaces this with "process_files" in .claude/bilancio.json.
+# A project replaces this with "process_files" in .claude/review.json.
 PROCESS_FILES = r"^(\.claude/|\.githooks/|git-hooks/|CLAUDE\.md|AGENTS\.md|README\.md|CHANGELOG\.md|docs/)"
 
-CONFIG_FILE = ".claude/bilancio.json"
-OUT_DIR = "locale/bilanci"
+CONFIG_FILE = ".claude/review.json"
+OUT_DIR = "locale/reviews"
 MAX_MSG = 400        # characters kept of each user message
 TOP = 25             # rows of the rankings
 SEQ_MIN, SEQ_MAX = 3, 5
@@ -728,7 +728,7 @@ def write(c, ss, tot, prev, commits, files, rng, stat, config):
     a = L.append
     a("# Cycle data: %s" % c["name"])
     a("")
-    a("Window: %s → %s (%s). Collected %s by `zw:bilancio`. Private file: it stays out of the "
+    a("Window: %s → %s (%s). Collected %s by `zw:review`. Private file: it stays out of the "
       "repository." % (local(c["lo"]), local(c["hi"]), c["label"], dt.datetime.now().strftime("%Y-%m-%d %H:%M")))
     a("")
     a("## Summary")
@@ -979,7 +979,7 @@ def dialog(base, sid, chars):
 def main():
     global ROOT, PRIVATE, HOME
     sys.stdout.reconfigure(encoding="utf-8")
-    ap = argparse.ArgumentParser(description="Collect the data of a work cycle for zw:bilancio.")
+    ap = argparse.ArgumentParser(description="Collect the data of a work cycle for zw:review.")
     ap.add_argument("version", nargs="?", help="version (tag) that closes the cycle")
     ap.add_argument("previous", nargs="?", help="version (tag) that opens the cycle")
     ap.add_argument("--since", help="start of the cycle, YYYY-MM-DD or ISO time")

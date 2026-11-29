@@ -1,5 +1,5 @@
 ---
-name: correzione
+name: fix
 description: Fix an error in code, data or documents - first a check that fails, then the fix, respecting what is decided, with the same formula or fact kept in one place, and all the checks of the area run again. Use for a bug, a number that does not add up, a wrong text or fact, or a mismatch between documents and code.
 ---
 
@@ -41,5 +41,5 @@ Run all the checks of the area, not only the new one. The failing check now pass
 
 ## 5. Record
 
-At the close of the session (skill `chiudi-sessione`), say what was wrong, since when (the
+At the close of the session (skill `close`), say what was wrong, since when (the
 commit, if found), what fixed it and which check now finds it.

@@ -4,7 +4,7 @@
 // ($.session.usage(), no model call) and draws it above the prompt box.
 // Past the warning threshold the row turns to the warning color and a toast
 // says so once; past the hand-over threshold the row gets a button that puts
-// the hand-over request for the brief-sessione skill in the prompt box.
+// the hand-over request for the brief skill in the prompt box.
 // The thresholds are the plugin's options, in thousands of tokens.
 
 import { atom, read, update } from 'claude-code'
@@ -15,7 +15,7 @@ import type { ContextLevel, ContextReading } from '../types'
 const reading = atom({ plugin: 'zw', key: 'context' } as const, null as ContextReading | null)
 const level = atom({ plugin: 'zw', key: 'contextLevel' } as const, 0 as ContextLevel)
 
-export const HANDOFF_PROMPT = '/zw:brief-sessione hand-over of the current task to a new session'
+export const HANDOFF_PROMPT = '/zw:brief hand-over of the current task to a new session'
 
 const DEFAULT_WARN_K = 200
 const DEFAULT_HANDOFF_K = 300

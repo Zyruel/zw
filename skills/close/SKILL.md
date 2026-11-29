@@ -1,5 +1,5 @@
 ---
-name: chiudi-sessione
+name: close
 description: Close a work session - run the project's checks, compare point by point what was asked with what is done and what is not verified, update the documents the session touched, close the prompt it came from, and a two-line retrospective. Use when the work of the session is finished, or when the user says to wrap up or close.
 ---
 

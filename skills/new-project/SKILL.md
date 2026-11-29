@@ -1,7 +1,7 @@
 ---
-name: nuovo-progetto
-description: Set up a project for the base - the documents index, the seven document types, the prompt queue, a local folder ignored by git, the review config. Two modes - new (a project that is starting - asks four questions and creates the structure) and "adotta" (a project that exists - maps the documents it has onto the types, proposes only what is missing, rewrites nothing, and lists what its CLAUDE.md and skills repeat of the base). Use when the user starts a project or brings an existing one into the base.
-argument-hint: "[adotta] [what the project is]"
+name: new-project
+description: Set up a project for the base - the documents index, the seven document types, the prompt queue, a local folder ignored by git, the review config. Two modes - new (a project that is starting - asks four questions and creates the structure) and "adopt" (a project that exists - maps the documents it has onto the types, proposes only what is missing, rewrites nothing, and lists what its CLAUDE.md and skills repeat of the base). Use when the user starts a project or brings an existing one into the base.
+argument-hint: "[adopt] [what the project is]"
 ---
 
 # A project in the base
@@ -41,13 +41,13 @@ locale/                  ignored by git: session data, reviews
 
 ## 1. The mode
 
-- `adotta` in the argument, or a repository that already has code or documents: adopt
+- `adopt` in the argument, or a repository that already has code or documents: adopt
   (section 3). If unsure, ask.
 - Otherwise: new (section 2).
 
 ## 2. A new project
 
-1. Ask (skill `decisione`), with the reason of each answer: public or private; the language
+1. Ask (skill `decide`), with the reason of each answer: public or private; the language
    of the documents; how the code is verified (build, tests, screen); what is not touched.
 2. Create the structure above with these answers: a `CLAUDE.md` of about 40 lines, the
    documents with their first line and no invented content, the queue (section 4),
@@ -88,8 +88,8 @@ an existing document.
    and where it is now. Fix the other documents that pointed to a moved passage.
 7. **Decisions** start with the decisions of this session. Older choices stay where they
    are; the index says where.
-8. **The review** (`/zw:bilancio`): a folder ignored by git for its data (`locale/` in
-   `.gitignore`, or `--out` to a folder already ignored); `.claude/bilancio.json` with the
+8. **The review** (`/zw:review`): a folder ignored by git for its data (`locale/` in
+   `.gitignore`, or `--out` to a folder already ignored); `.claude/review.json` with the
    project's error categories, build command and process files, if it has them. If earlier
    review data exist elsewhere, copy the last `<cycle>-data.json` there, so the first review
    compares. A review skill of the project stays until this one has run on a real cycle.
@@ -98,7 +98,7 @@ an existing document.
 ## 4. The queue
 
 `docs/prompt/README.md` holds the queue table (prompt, state, after, in parallel with) and
-the prompt model. Copy the model from `${CLAUDE_SKILL_DIR}/../brief-sessione/SKILL.md`
+the prompt model. Copy the model from `${CLAUDE_SKILL_DIR}/../brief/SKILL.md`
 ("The model"), translated into the project's language, with the states in that language
 (draft, ready, in progress), and the rules: one prompt is one session, about 40 lines; who
 starts a prompt marks it in progress, who closes it removes its file (it stays in git) and
@@ -108,4 +108,4 @@ in the model.
 ## 5. Close
 
 Point by point: the map, what was created, what was removed and where it went, what is
-left (types still missing, choices put off). Then the skill `chiudi-sessione`.
+left (types still missing, choices put off). Then the skill `close`.
