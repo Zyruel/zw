@@ -2,11 +2,11 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "zw",
   "displayName": "zyruel-workflow",
-  "version": "0.1.0",
-  "description": "A personal way of working with Claude Code: a session-start summary and a base guard against irreversible git and shell commands.",
+  "version": "0.2.0",
+  "description": "A personal way of working with Claude Code: a session-start summary, a base guard against irreversible git and shell commands, and skills for running a session from a prompt queue to its close.",
   "author": { "name": "Zyruel", "url": "https://github.com/Zyruel" },
   "homepage": "https://github.com/Zyruel/zw",
   "repository": "https://github.com/Zyruel/zw",
   "license": "MIT",
-  "keywords": ["workflow", "hooks", "guard", "git"]
+  "keywords": ["workflow", "hooks", "guard", "git", "skills", "session"]
 }

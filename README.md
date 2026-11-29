@@ -1,7 +1,7 @@
 # zw
 
 `zw` (zyruel-workflow) is a Claude Code plugin with a personal way of working: the pieces that
-should be the same in every project. It is young: today it has the base hooks; skills come next.
+should be the same in every project. It is young: today it has the base hooks and the session skills.
 
 ## Install
 
@@ -57,6 +57,25 @@ Write this line yourself: the guard does not let Claude add, change or remove it
 
 Self-test: `bash hooks/guard.sh --test`.
 
+### Session skills
+
+They give the order of the steps that come back in every session; each project's own
+documents say what changes (how to verify, what not to touch, the language of its docs). The
+skill names are Italian, the text is English.
+
+| Skill | What it does |
+| --- | --- |
+| `/zw:prossimo [n]` | Shows the prompt queue (`docs/prompt/`): what can start, what is in progress, what waits and on what. Marks the chosen prompt in progress and starts it. |
+| `/zw:chiudi-sessione` | Runs the checks, compares point by point the request with what is done and not verified, updates the documents, closes the prompt (removes its file and its row), two-line retrospective. |
+| `/zw:brief-sessione` | Writes a new prompt for the queue, or hands the current task over to a new session. |
+| `/zw:decisione` | Asks the user one choice per question, at most four, asks the reason, writes the decision and keeps the options not chosen. |
+| `/zw:correzione` | A fix: first a check that fails, then the fix, the same fact in one place, all the checks run again. |
+
+**The prompt queue** is a folder `docs/prompt/` with one file per prompt (a task for one
+session) and a `README.md` with the queue table and the prompt model. Each prompt starts
+with a header line: state (draft, ready, in progress), the prompts it comes after, the
+prompts it can run in parallel with. A closed prompt leaves the folder and stays in git.
+
 ### Personal data check for public repositories
 
 `git-hooks/pre-push` checks the commits that are about to leave: GitHub noreply emails only, no
@@ -74,7 +93,8 @@ Self-test: `sh git-hooks/pre-push --test`.
 
 Load the plugin from a local clone instead of the installed copy: `claude --plugin-dir <path>`,
 or the absolute path in `CLAUDE_CODE_PLUGIN_DIRS`. Check it with
-`claude plugin validate <path>`.
+`claude plugin validate <path>`. A skill added to the clone during a session is not seen by
+that session: to try it at once, run `claude -p "/zw:<skill>"` in a copy of a project.
 
 ## License
 

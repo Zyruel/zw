@@ -1,0 +1,52 @@
+---
+name: decisione
+description: Ask the user to make a choice and record it - only what is the user's to decide, one choice per question, at most four at a time, the reason asked, the decision written with its state and the options not chosen kept. Use whenever a session needs the user to decide a rule, a design point, a name or anything the documents mark as theirs.
+---
+
+# A decision with the user
+
+Every state and every reason must be the user's, written down and easy to find again.
+
+## 1. Ask only what is theirs
+
+- If the facts, the project's rules or a sensible default answer it, do not ask: say the
+  choice in one line, with its source.
+- Ask where data is missing, where the choice is one of taste or priority, or where it would
+  change something already decided.
+- Before asking, search the project's documents for the thing's name: a decision, a rule or
+  an idea that already talks about it goes into the question. Options already rejected are
+  not offered again without saying so.
+
+## 2. The questions
+
+- One choice per question, at most four questions at a time (the question tool, where the
+  session has it).
+- Each question stands on its own: what you found, the options with their cost, no pointer
+  to what you wrote earlier.
+- Your recommendation is the first option, marked as recommended.
+- A choice about how something looks gets options with a preview.
+
+## 3. The reason
+
+Right after each choice, ask the user why, unless they already said it. A reason you
+suggested is written as yours ("reason proposed by Claude") until the user confirms it.
+
+## 4. What counts as a yes
+
+- A yes is valid only for what it names. "All of them" for a list of rules is asked again,
+  naming the rules or the groups.
+- An answer with a condition ("only if it makes sense") is not a decision: explain, and ask
+  again.
+- No answer, or an answer to something else, leaves the point proposed.
+
+## 5. After the answer
+
+Write it where the project keeps such things (its docs index says where):
+
+- the decision with its date, state (decided only with an explicit yes, otherwise
+  proposed), choice and reason, and what it replaces, if anything;
+- the options not chosen in the ideas, as alternatives to that decision, with why they
+  were not chosen;
+- the open item it answers leaves the open items.
+
+A decided thing is never changed without asking: a new decision replaces it.
