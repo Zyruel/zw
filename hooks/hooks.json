@@ -1,5 +1,6 @@
 {
-  "description": "Session start summary and base guard of zw.",
+  "description": "Session start summary, base guard and context band of zw.",
+  "modules": ["./register.tsx"],
   "hooks": {
     "SessionStart": [
       {

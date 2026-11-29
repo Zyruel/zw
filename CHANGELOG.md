@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0
+
+- `nuovo-progetto`: sets up a project for the base (documents index, seven document types,
+  prompt queue with the model copied in the project's language, `locale/` ignored by git,
+  `.claude/bilancio.json`). Mode `adotta` for an existing project: maps its documents, proposes
+  only what is missing, rewrites nothing, and lists what its CLAUDE.md and skills repeat of the
+  base, removed only with the user's yes.
+
+## 0.3.0
+
+- Context band (the plugin's first mod, `hooks/register.tsx`): the session's context above the
+  prompt after every turn, a warning past `context_warn_k` (200 thousand tokens), and past
+  `context_handoff_k` (300) a "Prepare hand-over" button that puts the `/zw:brief-sessione`
+  request in the prompt box. No model calls. Tests: `claude plugin test .`.
+
 ## 0.2.0
 
 - Session skills: `prossimo` (pick and start the next prompt of the queue), `chiudi-sessione`

@@ -1,7 +1,8 @@
 # zw
 
 `zw` (zyruel-workflow) is a Claude Code plugin with a personal way of working: the pieces that
-should be the same in every project. It is young: today it has the base hooks and the session skills.
+should be the same in every project. It is young: today it has the base hooks, the session skills
+and the context band.
 
 ## Install
 
@@ -70,6 +71,7 @@ skill names are Italian, the text is English.
 | `/zw:brief-sessione` | Writes a new prompt for the queue, or hands the current task over to a new session. |
 | `/zw:decisione` | Asks the user one choice per question, at most four, asks the reason, writes the decision and keeps the options not chosen. |
 | `/zw:correzione` | A fix: first a check that fails, then the fix, the same fact in one place, all the checks run again. |
+| `/zw:nuovo-progetto [adotta]` | Sets up a project: the documents index, the seven document types, the prompt queue, `locale/` ignored by git, the review config. With `adotta`, for a project that exists: maps its documents onto the types, proposes only what is missing, rewrites nothing, and lists what its CLAUDE.md and skills repeat of the base, to remove with your yes. |
 
 **The prompt queue** is a folder `docs/prompt/` with one file per prompt (a task for one
 session) and a `README.md` with the queue table and the prompt model. Each prompt starts
@@ -103,6 +105,26 @@ process files in `.claude/bilancio.json`:
 ```
 
 To look into one session without reading its transcript: `collect.py --dialog <session id>`.
+
+### Context band
+
+Above the prompt box a row shows how much of the context window the session uses, read after
+every turn (`Context 143k of 1M`). Long sessions cost more on every call, so the row turns to a
+warning past 200 thousand tokens, and past 300 thousand it offers **Prepare hand-over**: the
+button puts `/zw:brief-sessione hand-over of the current task to a new session` in the prompt
+box, ahead of anything you had typed, and you send it. The band makes no model calls.
+
+The two thresholds are plugin options, in thousands of tokens: `context_warn_k` and
+`context_handoff_k`, set in `/config` or under `pluginConfigs` in your `settings.json`. For
+the plugin loaded from a folder (`--plugin-dir`, `CLAUDE_CODE_PLUGIN_DIRS`) the key is `zw`:
+
+```json
+{ "pluginConfigs": { "zw": { "options": { "context_warn_k": 150, "context_handoff_k": 250 } } } }
+```
+
+The band is a mod (a hooks module, `hooks/register.tsx`): it needs a Claude Code that loads
+mods, and an organization can turn them off (`allowManagedModsOnly`). Tests:
+`claude plugin test .`.
 
 ### Personal data check for public repositories
 

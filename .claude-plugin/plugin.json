@@ -2,11 +2,28 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "zw",
   "displayName": "zyruel-workflow",
-  "version": "0.2.0",
-  "description": "A personal way of working with Claude Code: a session-start summary, a base guard against irreversible git and shell commands, skills for running a session from a prompt queue to its close, and a review of each work cycle.",
+  "version": "0.4.0",
+  "description": "A personal way of working with Claude Code: a session-start summary, a base guard against irreversible git and shell commands, skills for setting up a project and running a session from a prompt queue to its close, a review of each work cycle, and a context band above the prompt.",
   "author": { "name": "Zyruel", "url": "https://github.com/Zyruel" },
   "homepage": "https://github.com/Zyruel/zw",
   "repository": "https://github.com/Zyruel/zw",
   "license": "MIT",
-  "keywords": ["workflow", "hooks", "guard", "git", "skills", "session"]
+  "keywords": ["workflow", "hooks", "guard", "git", "skills", "session", "context", "mod"],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "context_warn_k": {
+      "type": "number",
+      "title": "Context warning (thousand tokens)",
+      "description": "The context band turns to a warning past this many thousand tokens.",
+      "default": 200,
+      "min": 1
+    },
+    "context_handoff_k": {
+      "type": "number",
+      "title": "Hand-over button (thousand tokens)",
+      "description": "Past this many thousand tokens the context band offers to prepare the hand-over to a new session.",
+      "default": 300,
+      "min": 1
+    }
+  }
 }
