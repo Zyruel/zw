@@ -1,0 +1,160 @@
+---
+name: bilancio
+description: Review of a work cycle of the project (between two releases, or from a date) - a script collects the data from the Claude Code transcripts and git (sessions, errors by category, repeated commands, inline Python, context, skills, files touched), then Claude checks the proposals of the previous review, judges process, decisions, skills, scripts, permissions and hooks, and writes numbered proposals in a private report. Only the proposals the user chooses are applied. Optional argument - the version (tag), or --since YYYY-MM-DD.
+argument-hint: "[version [previous]] | --since YYYY-MM-DD"
+disable-model-invocation: true
+allowed-tools: Bash(python -I -X utf8 ${CLAUDE_SKILL_DIR}/collect.py *)
+---
+
+# Review of a work cycle
+
+Started by the user, usually after a release and in a new session, with a free context.
+
+The review **looks at how the work was done, not at the project's code**: what cost time, what
+is repeated by hand, which rules did not hold. It proposes and waits. The changes it makes touch
+only skills, hooks, settings, the project's scripts, its `CLAUDE.md` and its documents; the code
+stays for the work sessions.
+
+Rules for the whole procedure:
+
+- **Private data stay in `locale/`:** what comes from the transcripts (the user's messages,
+  paths, names, costs) stays in the output folder, which git ignores. Files under version
+  control get only rules and aggregate numbers. Private words are masked by the script: never
+  copy them back, not even in the report.
+- **Evidence, not impressions:** every observation cites numbers, a session (8-character id) or
+  a commit. What went well gets one line, without praise: it says what not to change.
+- **Every proposal names the number it should move** (errors of a category, tokens read per
+  commit, turns over 400k, inline Python): the next review checks it.
+
+## 1. The cycle
+
+- Argument `<version> [<previous>]`: from the tag of the previous version (default: the tag
+  before) to the tag of the version; without that tag yet, up to now. Say so.
+- Argument `--since YYYY-MM-DD` (and `--until`): a cycle by dates, for projects without tags.
+- No argument: the latest tag; in a repository without tags, from the end of the previous
+  review found in the output folder. The first review of a project without tags: ask the user
+  the start date.
+
+## 2. The data
+
+From the project folder:
+
+```
+python -I -X utf8 ${CLAUDE_SKILL_DIR}/collect.py <arguments of step 1>
+```
+
+It writes `locale/bilanci/<cycle>-data.md` (to read) and `<cycle>-data.json` (for the next
+review's comparison). Options: `--out` another folder, `--config` another config file,
+`--compare` a given previous cycle, `--transcripts` another transcripts folder.
+
+- **Output folder not ignored by git:** the script refuses. Tell the user: `locale/` must be in
+  `.gitignore` first. Add it only with their yes.
+- **Zero sessions, or a short window with many commits:** the transcripts are not on this
+  computer (cloud sessions, another PC). Stop and say it: the review can be done on git alone,
+  saying that half of the data is missing.
+- **Error categories:** built in at the top of `collect.py`, for what is the same in every
+  project (Claude Code tools, permissions, shell, Python). A project adds its own in
+  `.claude/bilancio.json`, tried first:
+  ```json
+  {
+    "categories": [["regular expression", "label, {0} for the first group"]],
+    "build": {"command": "regex of a build command", "warning": "regex of a warning in its output"},
+    "process_files": "regex of the paths that describe how the project works"
+  }
+  ```
+  A repeated error left in "other:" becomes a category: in the project's file when it belongs
+  to the project, in the plugin when it is a Claude Code message. It is a proposal like the
+  others.
+
+## 3. What to read
+
+- The data file, in full.
+- The project's `CLAUDE.md`, its documents index, its skills (`.claude/skills/*/SKILL.md`),
+  hooks and `.claude/settings.json`.
+- The documents of open items, ideas and decisions: what the cycle added or removed
+  (`git diff <range> -- <file>`).
+- The previous report (`locale/bilanci/<previous>.md`): the proposals chosen and rejected, and
+  the numbers they named.
+- **Sessions to look into** (the most errors, tokens or correcting messages): first the user's
+  messages in the data file, then the dialog of the session:
+  `python -I -X utf8 ${CLAUDE_SKILL_DIR}/collect.py --dialog <id>`. If that is not enough, at most
+  2–3 read-only `Explore` subagents, one per session, each with a precise question and the path
+  of the transcript, told to search it with grep and not to read it whole.
+
+## 4. The previous proposals
+
+For each proposal applied after the previous review: the number it named, before and after, from
+the "Compared with the previous cycle" table of the data file. Verdict: **worked**, **did not
+work** (the proposal is reopened or changed), or **cannot tell** (and what would tell). Rejected
+proposals come back only with new evidence, saying what changed.
+
+## 5. The judgment, by area
+
+For each area answer with the evidence; an area with nothing to say gets "nothing to report".
+
+- **Process:** In what order was the work done? How many fix or review commits after a push,
+  files touched by many commits? What would have found those problems earlier? Did parallel
+  sessions step on each other (same files, the screen)? Were steps of `CLAUDE.md` skipped?
+- **Decisions:** Which were taken, changed or postponed (git log, the user's messages)? Did they
+  end up where they belong? Did the user have to repeat or correct something a written rule
+  would have avoided?
+- **Skills used:** Used when needed? Missing where they would have helped? Instructions ignored,
+  wrong or outdated? Errors repeated that a skill already forbade: the rule is not enough, it
+  moves or becomes automatic (a hook, a check, a script).
+- **New skills:** work done by hand in several sessions with the same steps. Proposed only with
+  at least two cases in the cycle, or one here and one in the previous review.
+- **Scripts, permissions, hooks:** repeated command sequences and inline Python → a script in
+  the project or in the skill that uses it; frequent commands never allowed and without risk →
+  an allow rule; repeated errors a check before the command would prevent → a hook, with a
+  message that says what to do.
+- **Context and tokens:** tokens read from cache are the item that weighs. Which sessions cost
+  most and why (long context, retries, subagents, screenshots, big tool results)? What would have
+  shortened them? First-turn context, mean context and turns over 400k are the numbers to watch.
+- **Base or project:** a lesson the user's other projects also show belongs in the base (the
+  plugin or the user's `CLAUDE.md`), not only here: say so in the proposal.
+
+## 6. The report
+
+In `locale/bilanci/<cycle>.md`, in the language of the project's documents:
+
+```
+# Review of the cycle <previous> → <version> (or <from date> → <to date>), <yyyy-mm-dd>
+
+<N> sessions, <M> user messages, <X> errors, <T> tokens read, <K> commits (<R> of fixes).
+
+## Previous proposals
+- <n>. <title>: <number> before → after. Worked / did not work / cannot tell.
+
+## What worked
+- one line each, with the number that says it.
+
+## Observations
+### Process
+- observation, with the evidence (session, commit, numbers).
+...
+
+## Proposals
+1. **Short title** (priority high/medium/low). Evidence: … File: `…`, what to change in one or
+   two sentences. Number to move: … (for example "errors 'Edit: text to replace not found',
+   now 12 per cycle, expected under 3").
+2. ...
+
+## Outcome
+(after the user's answer) chosen: 1, 3 (reason); rejected: 2 (reason).
+```
+
+At most 8–10 proposals, ordered by benefit; the smallest ones are gathered into one. In chat:
+the summary in numbers, the verdicts on the previous proposals, the proposals (title, priority,
+one line) and the path of the file.
+
+## 7. The chosen proposals
+
+- Ask the user which to apply, and the reason for each choice. Apply **only those**, in the same
+  session.
+- A new skill is written like the others in the project; a new script is tried on the cycle just
+  reviewed.
+- Fill in "Outcome", with the reason of every rejected proposal; a rejected proposal also goes
+  in the project's ideas document, if it has one. The next review does not propose it again
+  without new evidence.
+- Commit only as the project says, with the review's files by name; the data and the report
+  stay in `locale/`.

@@ -3,7 +3,7 @@
   "name": "zw",
   "displayName": "zyruel-workflow",
   "version": "0.2.0",
-  "description": "A personal way of working with Claude Code: a session-start summary, a base guard against irreversible git and shell commands, and skills for running a session from a prompt queue to its close.",
+  "description": "A personal way of working with Claude Code: a session-start summary, a base guard against irreversible git and shell commands, skills for running a session from a prompt queue to its close, and a review of each work cycle.",
   "author": { "name": "Zyruel", "url": "https://github.com/Zyruel" },
   "homepage": "https://github.com/Zyruel/zw",
   "repository": "https://github.com/Zyruel/zw",

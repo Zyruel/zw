@@ -76,6 +76,34 @@ session) and a `README.md` with the queue table and the prompt model. Each promp
 with a header line: state (draft, ready, in progress), the prompts it comes after, the
 prompts it can run in parallel with. A closed prompt leaves the folder and stays in git.
 
+### Review of a work cycle
+
+`/zw:bilancio [version [previous]]` or `/zw:bilancio --since YYYY-MM-DD`, at the end of a
+cycle, in a new session. A script reads the Claude Code transcripts of the project and its git
+history, read only, and measures sessions, errors by category, repeated commands and
+sequences, inline Python, context (mean, first turn, peak, share over 400k tokens), skills,
+files edited and commits, with a comparison against the previous cycle. Claude then checks
+whether the proposals of the previous review moved the numbers they named, judges process,
+decisions, skills, scripts, permissions and hooks, and writes numbered proposals. Only the ones
+you choose are applied.
+
+The data and the report hold your messages and paths of your machine: they go to
+`locale/bilanci/`, and the script refuses to write there until git ignores that folder. Words
+in `.git/info/private-words.txt` are masked, and your home folder becomes `~`.
+
+A project adds its own error categories, a build command to count and the paths of its
+process files in `.claude/bilancio.json`:
+
+```json
+{
+  "categories": [["Blocked by .claude/hooks/rules.sh: ([^.]*)", "project hook: {0}"]],
+  "build": {"command": "build\\.bat", "warning": "warning C\\d{4}"},
+  "process_files": "^(\\.claude/|CLAUDE\\.md|docs/)"
+}
+```
+
+To look into one session without reading its transcript: `collect.py --dialog <session id>`.
+
 ### Personal data check for public repositories
 
 `git-hooks/pre-push` checks the commits that are about to leave: GitHub noreply emails only, no

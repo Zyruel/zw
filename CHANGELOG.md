@@ -6,6 +6,11 @@
   (checks, point-by-point comparison, documents, prompt closed, retrospective),
   `brief-sessione` (a new prompt or a hand-over to a new session), `decisione` (asking the
   user to decide, and recording it), `correzione` (a fix that starts from a failing check).
+- `bilancio`: review of a work cycle (between two tags or from a date). `collect.py` reads the
+  project's transcripts and git and writes the data to `locale/bilanci/` (refused when git does
+  not ignore it), with a comparison against the previous cycle; the skill checks the previous
+  proposals, writes numbered proposals and applies only the chosen ones. Project error
+  categories in `.claude/bilancio.json`.
 
 ## 0.1.0
 
