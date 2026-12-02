@@ -38,10 +38,8 @@ code called from many places), write the list before writing the code:
 - if the approach changes halfway, write the list again for the new approach before writing
   it, not after.
 
-The checks of step 5 cover this list, not only the case that failed. Why: in a fix session
-of December 2026 the code was written first and the cases were found later by three review
-rounds: 11 defects, each fix bringing new ones, and a review skill that does this same list,
-but after the code.
+The checks of step 5 cover this list, not only the case that failed. A case found after the
+code comes back as a defect in review, and its fix can bring new ones.
 
 ## 4. Fix it once
 

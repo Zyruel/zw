@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.2
+
+Text of three skills and the README only: no hook, no command, nothing to change in your
+projects.
+
+- `close` writes the work left uncommitted as an open item, in step 3 ("Documents"). 0.5.1
+  asked for a row in the prompt queue, but the queue holds only prompts that have a file, and
+  `next` removes a row without one.
+- `close`, `fix` and `next` say the rule and why, like the other skills. The account of one
+  project's session that ended each of the three additions of 0.5.1 is gone, and so is a line in
+  `fix` that said the `review` skill lists the cases (it does not).
+- The README says the skill names are English (it said Italian since 0.5.0) and lists what
+  `next`, `close` and `fix` do now.
+
 ## 0.5.1
 
 Text of three skills only: no hook, no command, nothing to change in your projects.

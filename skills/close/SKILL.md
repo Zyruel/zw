@@ -36,6 +36,10 @@ named too, so the user can see it.
 - A file born, renamed or removed: update the docs index.
 - What is left is written somewhere: say where. A loose end with no home is a new open item
   or a new prompt.
+- Changes left uncommitted (the session's own, or another session's it found and left) are
+  written down too, as an open item: what, the files, what is missing (a test, the user's
+  look, the commit). The commit that takes those changes removes the item. The next session
+  reads the state there instead of rebuilding it from git.
 
 ## 4. The prompt
 
@@ -60,12 +64,5 @@ If the session came from a prompt of the queue:
 
 - Commit only if the project's rules or the user say so; otherwise list the changed files
   and ask.
-- **Work left uncommitted is written down, not only said.** If the session ends with changes
-  not committed (its own, or another session's it found and left), add a row to the queue
-  table, or to the open items if the project has no queue: "on hold: what, the files, what is
-  missing (a test, the user's look, the commit)". The commit that takes those changes removes
-  the row. A session that starts in that folder reads it there instead of rebuilding the state
-  from git (in one project: 14 files left uncommitted for 13 hours, three sessions started on
-  top of them, and the user had to ask where things stood).
 - Tell the user in a few lines: what changed, the checks, what is left and where it is
   written, the commit if any.

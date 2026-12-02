@@ -60,15 +60,15 @@ Write this line yourself: the guard does not let Claude add, change or remove it
 
 They give the order of the steps that come back in every session; each project's own
 documents say what changes (how to verify, what not to touch, the language of its docs). The
-skill names are Italian, the text is English.
+skill names and their text are English.
 
 | Skill | What it does |
 | --- | --- |
-| `/zw:next [n]` | Shows the prompt queue (`docs/prompt/`): what can start, what is in progress, what waits and on what. Marks the chosen prompt in progress and starts it. |
-| `/zw:close` | Runs the checks, compares point by point the request with what is done and not verified, updates the documents, closes the prompt (removes its file and its row), two-line retrospective. |
+| `/zw:next [n]` | Brings the remote up to date and says if the branch is behind. Shows the prompt queue (`docs/prompt/`): what can start, what is in progress, what waits and on what. Marks the chosen prompt in progress and starts it. |
+| `/zw:close` | Runs the checks, compares point by point the request with what is done and not verified, updates the documents, writes down the changes left uncommitted, closes the prompt (removes its file and its row), two-line retrospective. |
 | `/zw:brief` | Writes a new prompt for the queue, or hands the current task over to a new session. |
 | `/zw:decide` | Asks the user one choice per question, at most four, asks the reason, writes the decision and keeps the options not chosen. |
-| `/zw:fix` | A fix: first a check that fails, then the fix, the same fact in one place, all the checks run again. |
+| `/zw:fix` | A fix: first a check that fails, then the list of the cases the change touches, then the fix, the same fact in one place, all the checks run again. |
 | `/zw:new-project [adopt]` | Sets up a project: the documents index, the seven document types, the prompt queue, `locale/` ignored by git, the review config. With `adopt`, for a project that exists: maps its documents onto the types, proposes only what is missing, rewrites nothing, and lists what its CLAUDE.md and skills repeat of the base, to remove with your yes. |
 
 **The prompt queue** is a folder `docs/prompt/` with one file per prompt (a task for one

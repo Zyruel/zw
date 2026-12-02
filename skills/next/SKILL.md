@@ -17,12 +17,11 @@ The header line of each prompt, as it is now:
 
 ## 1. Show the queue
 
-First bring the remote up to date: `git fetch -q`, then `git status -sb` (or
-`git rev-list --count HEAD..@{u}`). If the branch is behind its remote, say so before the
-queue and offer to pull: another session (in the cloud, in another worktree) may have closed
-prompts or changed the files of the one you are about to start. The session-start check is not
-enough: it compares with the last fetched copy of the remote (in one project a session started
-"in sync" while a pull request had already been merged on the remote).
+First bring the remote up to date: `git fetch -q`, then `git status -sb`. If the branch is
+behind its remote, say so before the queue and offer to pull: another session (in the cloud,
+in another worktree) may have closed prompts or changed the files of the one you are about to
+start. The session-start line is not enough: it compares with the last fetched copy of the
+remote, so it can say "in sync" when it is not.
 
 Read the queue table and each prompt's header line (state, after, in parallel with). A
 prompt that is closed has no file and no row: a dependency on it is met. Show, shortest
