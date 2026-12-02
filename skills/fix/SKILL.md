@@ -1,6 +1,6 @@
 ---
 name: fix
-description: Fix an error in code, data or documents - first a check that fails, then the fix, respecting what is decided, with the same formula or fact kept in one place, and all the checks of the area run again. Use for a bug, a number that does not add up, a wrong text or fact, or a mismatch between documents and code.
+description: Fix an error in code, data or documents - first a check that fails, then the list of the cases the change touches, then the fix, respecting what is decided, with the same formula or fact kept in one place, and all the checks of the area and of the cases run again. Use for a bug, a number that does not add up, a wrong text or fact, or a mismatch between documents and code.
 ---
 
 # A fix
@@ -27,7 +27,23 @@ its state and reasons.
 - A fact is wrong: check it against a source, fix it where the project keeps its facts, and
   tell the user. If a decided rule rests on it, tell the user and leave the rule alone.
 
-## 3. Fix it once
+## 3. List the cases before writing
+
+When the fix touches state that several paths reach (shared state, work on another thread,
+code called from many places), write the list before writing the code:
+
+- find every caller and every place that reads or writes that state (grep, not memory);
+- write the cases: each path that reaches the change and each state it can be in, with what
+  must happen in each one;
+- if the approach changes halfway, write the list again for the new approach before writing
+  it, not after.
+
+The checks of step 5 cover this list, not only the case that failed. Why: in a fix session
+of December 2026 the code was written first and the cases were found later by three review
+rounds: 11 defects, each fix bringing new ones, and a review skill that does this same list,
+but after the code.
+
+## 4. Fix it once
 
 - If the same number, formula or text lives in several places, part of the fix is bringing
   it to one place, or adding a check that compares them.
@@ -35,11 +51,12 @@ its state and reasons.
   written on the fly.
 - Code that was moved is compared line by line with the previous commit, strings included.
 
-## 4. Check
+## 5. Check
 
-Run all the checks of the area, not only the new one. The failing check now passes.
+Run all the checks of the area, not only the new one. The failing check now passes, and
+each case of the list (step 3) is checked, by a test or by hand.
 
-## 5. Record
+## 6. Record
 
 At the close of the session (skill `close`), say what was wrong, since when (the
 commit, if found), what fixed it and which check now finds it.

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.1
+
+Text of three skills only: no hook, no command, nothing to change in your projects.
+
+- `fix` lists the cases before the code. When a fix touches state that several paths reach, the
+  skill now asks for every caller and every state written down first (a new step 3), and the
+  check at the end covers that list, not only the case that failed.
+- `next` brings the remote up to date first (`git fetch -q`, then the status) and says so if the
+  branch is behind, before it shows the queue. The session-start check compares with the last
+  fetched copy of the remote, so it can say "in sync" when it is not.
+- `close` writes down work left uncommitted. A session that ends with changes not committed adds
+  an "on hold" row to the queue table (or to the open items), and the commit that takes those
+  changes removes it, so the next session reads the state there instead of rebuilding it from git.
+
 ## 0.5.0
 
 - The skills have English names. The old names no longer work: Claude Code has no alias for a
