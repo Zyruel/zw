@@ -69,6 +69,7 @@ skill names and their text are English.
 | `/zw:brief` | Writes a new prompt for the queue, or hands the current task over to a new session. |
 | `/zw:decide` | Asks the user one choice per question, at most four, asks the reason, writes the decision and keeps the options not chosen. |
 | `/zw:fix` | A fix: first a check that fails, then the list of the cases the change touches, then the fix, the same fact in one place, all the checks run again. |
+| `/zw:verify [what]` | Verifies the work: reads the project's own "how to verify", runs its checks and looks at the result itself (screen, frames, log), keeps the user's data safe during the test, puts what only the user can check on the project's "to try by hand" list, and reports passed, failed and not verified. |
 | `/zw:new-project [adopt]` | Sets up a project: the documents index, the seven document types, the prompt queue, `locale/` ignored by git, the review config. With `adopt`, for a project that exists: maps its documents onto the types, proposes only what is missing, rewrites nothing, and lists what its CLAUDE.md and skills repeat of the base, to remove with your yes. |
 
 **The prompt queue** is a folder `docs/prompt/` with one file per prompt (a task for one

@@ -51,7 +51,10 @@ locale/                  ignored by git: session data, reviews
    of the documents; how the code is verified (build, tests, screen); what is not touched.
 2. Create the structure above with these answers: a `CLAUDE.md` of about 40 lines, the
    documents with their first line and no invented content, the queue (section 4),
-   `locale/` in `.gitignore`.
+   `locale/` in `.gitignore`. The open items file gets a section "to try by hand" (in the
+   project's language): what only the user can check, one entry for each thing, with what to
+   try, what is already verified and by whom, and since when. The skill `verify` writes it and
+   `close` updates it.
 3. `.claude/settings.json`: permissions for the read-only commands the project will use.
    Protected branches (`ZW_PROTECTED_BRANCHES`, default `main`): the guard does not let
    Claude write that line; if the project needs other branches, tell the user the line to
@@ -70,9 +73,11 @@ an existing document.
 2. **Map** every document onto the types: a table with file, type, and one line on what it
    holds. One file can hold more than one type (a CLAUDE.md is often rules, architecture and
    next steps together). A type with no file is missing.
-3. **Propose only what is missing**, usually the index, the decisions file and the queue.
-   Show the map and ask which to create. A new file follows the project's existing style and
-   language, and the name the project uses for the user.
+3. **Propose only what is missing**, usually the index, the decisions file and the queue,
+   and the list "to try by hand" (step 2 of the new mode) if the project keeps none, in the
+   open items or in a file of its own. Show the map and ask which to create. A new file
+   follows the project's existing style and language, and the name the project uses for the
+   user.
 4. **What the project repeats of the base.** In `CLAUDE.md` and in the skills, find the
    passages the base now carries: language with the user, evidence before proposals, decided
    and proposed, how to ask, commit only when asked, the session close, what the guard

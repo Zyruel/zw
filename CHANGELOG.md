@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.0
+
+A new skill, `verify`, and a change to `new-project`. No hook and no command changed, nothing
+to change in your projects.
+
+- `/zw:verify [what]` verifies the work in any project. It reads the project's own "how to
+  verify" (and asks once where to write it, if there is none), runs the checks and looks at the
+  result itself and not only at the exit code, keeps the user's data safe during a test that
+  writes them (a copy, or a checksum and put back), and ends with a report in three groups:
+  passed, failed, not verified. It holds no command of any project: a project's own skill for
+  its checks is its "how to verify", and `verify` uses it.
+- What Claude cannot verify goes on a list "to try by hand" in the project's open items: what to
+  try, what is already verified and by whom, and since when. `new-project` creates the section in
+  a new project and proposes it in `adopt` when the project keeps none; `close` already sent
+  there what only the user can check.
+
 ## 0.5.2
 
 Text of three skills and the README only: no hook, no command, nothing to change in your
