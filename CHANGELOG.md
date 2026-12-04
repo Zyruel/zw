@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.7.0
+
+A rule for code: code files change only from a prompt of the queue, written by one session and
+run by another one with the model and effort the prompt names. Nothing to change in your
+projects; a project without `docs/prompt/` gets no notice.
+
+- The base guard gives Claude a notice, once per session and without blocking, when a code file
+  of the project is about to change by Edit or Write and no prompt of `docs/prompt/` is in
+  progress: stop and offer to write the prompt, unless the user asked for that change now.
+  Code means code files (`.py`, `.sh`, `.ts`, `.cpp`, `.gd` and the like), not skills or
+  documents. A change made by a command or a script (`sed -i`, Python) gets no notice.
+- `brief` writes `Execution: model, effort` in the prompt's header line: `Sonnet, high effort`
+  for a prompt that changes code files, `—` for the others. A prompt for code is written by
+  Opus at medium effort or more, and `brief` says so if the session is less.
+- `next` reads that field before marking a prompt in progress. If the session's model or effort
+  does not match, it says so, says how to start the right session, and goes on only if the user
+  says so.
+- `review` (`collect.py`) no longer counts twice the records that a side chat or a fork copies
+  from another session; a session that is only such a copy is left out and named. The report
+  says how much of the totals comes from sessions resumed from the cycle before, and counts
+  Claude Code's built-in safety check among the permission errors.
+
 ## 0.6.0
 
 A new skill, `verify`, and a change to `new-project`. No hook and no command changed, nothing

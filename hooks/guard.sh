@@ -6,6 +6,8 @@
 #   - pushes to a protected branch;
 #   - recursive rm / Remove-Item on a variable (an empty variable deletes the wrong tree);
 #   - any change to ZW_PROTECTED_BRANCHES in a settings file: only the user writes that line.
+# And it gives Claude one notice per session, without blocking, when a code file of the project
+# is about to change by Edit or Write and no prompt of the queue is in progress (D-028).
 #
 # Protected branches: the env variable ZW_PROTECTED_BRANCHES, a list separated by spaces or
 # commas. Unset means "main"; set to an empty string means no protected branch. A project sets it
@@ -59,9 +61,43 @@ var_in_reach() {
 m_var="changes $VAR in a settings file. Only the user writes that line: ask them to do it."
 
 # --- Edit, Write, MultiEdit on a settings file ---------------------------------------------
+# code_notice: a code file of the project is about to change while no prompt of its queue is in
+# progress. Code changes only from a prompt (D-028 of zw), unless the user asked for that change
+# now: so this is a notice to Claude, not a block, and it comes once per session.
+code_notice() {
+    local root=${CLAUDE_PROJECT_DIR:-$dir} f=$file l s mark
+    root=${root//\\//}
+    # /c/x (Git Bash) and C:/x (what Claude writes) are the same place.
+    [[ $root =~ ^/([a-zA-Z])/ ]] && root=${BASH_REMATCH[1]}:${root:2}
+    [[ $f =~ ^/([a-zA-Z])/ ]] && f=${BASH_REMATCH[1]}:${f:2}
+    case ${file##*/} in
+    *.py|*.sh|*.bash|*.zsh|*.ps1|*.psm1|*.psd1|*.bat|*.cmd|*.js|*.mjs|*.cjs|*.ts|*.tsx|*.jsx|\
+    *.kt|*.kts|*.java|*.c|*.h|*.cc|*.cpp|*.cxx|*.hpp|*.hlsl|*.cs|*.gd|*.gdshader|*.lua|*.go|\
+    *.rs|*.rb|*.php|*.swift|*.sql|*.html|*.htm|*.css|*.scss|*.vue|*.svelte) ;;
+    *) return ;;
+    esac
+    shopt -s nocasematch
+    [[ $f == "$root"/* ]] || { shopt -u nocasematch; return; }
+    shopt -u nocasematch
+    [ -d "$root/docs/prompt" ] || return
+    for f in "$root"/docs/prompt/[0-9]*.md; do
+        [ -f "$f" ] || continue
+        { read -r l; read -r l; } < "$f"
+        [[ $l == *"in corso"* || $l == *"in progress"* ]] && return
+    done
+    jstr session_id; s=$J
+    mark=${CLAUDE_PLUGIN_DATA:-${TMPDIR:-/tmp}}/code-notice-${s:-none}
+    [ -e "$mark" ] && return
+    [ -d "${mark%/*}" ] || mkdir -p "${mark%/*}" 2>/dev/null
+    : > "$mark" 2>/dev/null
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"%s"}}\n' \
+        "zw notice: you are about to change a code file (${file//\"/\'}) and no prompt in docs/prompt/ is in progress. In this project code changes only from a prompt, run by another session (D-028 of zw): unless the user asked for this change now, stop, tell them, and offer to write the prompt with the brief skill. If they did ask, go on. This notice comes once per session."
+}
+
 case $tool in
 Edit|Write|MultiEdit)
     jstr file_path; file=${J//\\//}
+    code_notice
     is_settings "$file" || exit 0
     [[ $in == *"$VAR"* ]] && block "$m_var"
     [ -f "$file" ] && grep -qF "$VAR" "$file" || exit 0

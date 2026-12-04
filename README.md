@@ -53,6 +53,12 @@ separated by spaces or commas. Unset, it is `main`. Set it in your project's
 An empty string protects no branch, for a repository where pushing `main` is the normal flow.
 Write this line yourself: the guard does not let Claude add, change or remove it.
 
+**Code from a prompt:** when a code file of the project (`.py`, `.sh`, `.ts`, `.cpp`, `.gd`
+and the like; not Markdown) is about to change by Edit or Write and no prompt in `docs/prompt/`
+is in progress, the guard gives Claude a notice, once per session, without blocking: code
+changes only from a prompt, run by another session, unless you asked for that change now. A
+project without `docs/prompt/` gets no notice, and neither does a change made by a command.
+
 **Project rules:** a project adds its own checks with its own `PreToolUse` hook in
 `.claude/settings.json`. Claude Code runs every matching hook, and a block from any of them wins.
 
@@ -64,9 +70,9 @@ skill names and their text are English.
 
 | Skill | What it does |
 | --- | --- |
-| `/zw:next [n]` | Brings the remote up to date and says if the branch is behind. Shows the prompt queue (`docs/prompt/`): what can start, what is in progress, what waits and on what. Marks the chosen prompt in progress and starts it. |
+| `/zw:next [n]` | Brings the remote up to date and says if the branch is behind. Shows the prompt queue (`docs/prompt/`): what can start, what is in progress, what waits and on what. Checks that the session's model and effort match the prompt's `Execution` field, marks it in progress and starts it. |
 | `/zw:close` | Runs the checks, compares point by point the request with what is done and not verified, updates the documents, writes down the changes left uncommitted, closes the prompt (removes its file and its row), two-line retrospective. |
-| `/zw:brief` | Writes a new prompt for the queue, or hands the current task over to a new session. |
+| `/zw:brief` | Writes a new prompt for the queue, with the model and effort that run it (`Sonnet, high effort` for code), or hands the current task over to a new session. |
 | `/zw:decide` | Asks the user one choice per question, at most four, asks the reason, writes the decision and keeps the options not chosen. |
 | `/zw:fix` | A fix: first a check that fails, then the list of the cases the change touches, then the fix, the same fact in one place, all the checks run again. |
 | `/zw:verify [what]` | Verifies the work: reads the project's own "how to verify", runs its checks and looks at the result itself (screen, frames, log), keeps the user's data safe during the test, puts what only the user can check on the project's "to try by hand" list, and reports passed, failed and not verified. |

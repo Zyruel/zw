@@ -16,7 +16,7 @@ language. If the project has none, use this one:
 
 ```text
 # NNN · Title
-State: draft | ready | in progress · After: NNN · In parallel with: NNN
+State: draft | ready | in progress · After: NNN · In parallel with: NNN · Execution: model, effort
 
 ## Goal
 One sentence: what is true at the end of the session that is not true now.
@@ -39,6 +39,13 @@ The choices that are the user's, if already known.
 ## Done when
 Checks anyone can verify.
 ```
+
+Execution is the model and effort of the session that will run the prompt: a prompt that
+changes code files says `Sonnet, high effort`, the others `—` (the model of whoever starts
+it). Code means code files only, not skills or documents. A prompt for code is written by a
+session with Opus at medium effort or more: this session is ${CLAUDE_EFFORT} effort, and you
+know your model; if it is less, say so before writing. If the project's model has no such
+field, add it to the header line anyway.
 
 Rules, whatever the model: one prompt is one session (if it does not fit, two prompts with
 their dependency; about 40 lines is the hint). The fixed rules (language, how to ask, how to

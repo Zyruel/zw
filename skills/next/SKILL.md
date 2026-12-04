@@ -23,9 +23,9 @@ in another worktree) may have closed prompts or changed the files of the one you
 start. The session-start line is not enough: it compares with the last fetched copy of the
 remote, so it can say "in sync" when it is not.
 
-Read the queue table and each prompt's header line (state, after, in parallel with). A
-prompt that is closed has no file and no row: a dependency on it is met. Show, shortest
-first:
+Read the queue table and each prompt's header line (state, after, in parallel with,
+execution). A prompt that is closed has no file and no row: a dependency on it is met. Show,
+shortest first:
 
 - **can start:** ready, every dependency closed, and not in conflict with a prompt in
   progress;
@@ -40,7 +40,18 @@ and fix the table.
 If the user gave a number, check it can start and go on; otherwise ask which one (one
 question, the recommended one first: the one that unblocks the most others).
 
-## 2. Mark it in progress
+## 2. Check who runs it
+
+The header's execution field (`Execution: model, effort`, in the project's words) says which
+session runs the prompt. A prompt that changes code files is run by Sonnet at high effort, by
+a session other than the one that wrote it. This session is ${CLAUDE_EFFORT} effort, and you
+know your model. If they do not match the field, say so before marking it in progress, and
+say how to start the right session (the queue README says how; in the desktop app, model and
+effort are picked under the message box before the first message; from a terminal
+`claude --model sonnet --effort high`), then run this skill there with the number. Go on
+here only if the user says so. A field that is missing or `—` means any session.
+
+## 3. Mark it in progress
 
 - In the prompt's header line and in its row of the queue table, set the state to the
   queue's word for "in progress".
@@ -49,7 +60,7 @@ question, the recommended one first: the one that unblocks the most others).
   to know where the work is, and they cannot see uncommitted files in another worktree.
 - Do not commit for this alone, unless the project's rules say so.
 
-## 3. Start the work
+## 4. Start the work
 
 1. Read only what the prompt lists under "to read", then its steps.
 2. If the prompt lists choices for the user, ask them first (skill `decide`).

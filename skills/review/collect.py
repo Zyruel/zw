@@ -44,6 +44,7 @@ import sys
 # normalized first line, as "other: ...". When an "other:" line repeats, add a category.
 CATEGORIES = [
     (r"PreToolUse:\w+ hook error: \[[^\]]*\]:\s*([^\n]{1,80})", "hook: {0}"),
+    (r"denied by a built-in Claude Code safety check", "permission: Claude Code safety check (removal)"),
     (r"auto mode classifier gave no verdict", "permission: the classifier gave no verdict"),
     (r"Permission for this action was denied", "permission: denied by the classifier"),
     (r"doesn't want to proceed|user rejected|rejected by the user", "permission: denied by the user"),
@@ -363,6 +364,7 @@ class Session:
         self.title = None
         self.start = self.end = None
         self.resumed = False        # has records before the window
+        self.copied = 0             # records copied from another session, not counted
         self.messages = []
         self.tools = collections.Counter()
         self.errors = collections.Counter()
@@ -433,6 +435,13 @@ def examine(path, s, lo, hi, rules, cats, build, sub=False):
             s.title = o.get("customTitle") or s.title
         if t == "cost-state" and not sub:
             s.cost = o.get("totalCostUSD")
+        # A side chat or a fork starts with a copy of the other session's records, which keep
+        # its id: they are counted there, not twice (in the 1.0.0-beta.12 of [z]f a side chat
+        # repeated 61.7 M tokens and 31 turns over 400k).
+        rs = o.get("sessionId")
+        if rs and rs != s.sid:
+            s.copied += not sub
+            continue
         ts = o.get("timestamp")
         if not ts:
             continue
@@ -517,12 +526,18 @@ def examine(path, s, lo, hi, rules, cats, build, sub=False):
     return inside
 
 
+COPIES = []     # sessions left out because they only copy another one
+
+
 def sessions(folders, lo, hi, rules, cats, build):
     found = []
     for folder in folders:
         for f in sorted(folder.glob("*.jsonl")):
             s = Session(f.stem, folder.name)
             if not examine(f, s, lo, hi, rules, cats, build):
+                continue
+            if s.copied and not s.tok["turns"] and not s.messages:
+                COPIES.append(s)    # only a copy of another session: nothing of its own to count
                 continue
             for sf in sorted((folder / f.stem / "subagents").glob("*.jsonl")):
                 if examine(sf, s, lo, hi, rules, cats, build, sub=True):
@@ -639,11 +654,17 @@ def totals(c, ss, commits, mem):
     over_tok = sum(x for x in contexts if x > OVER)
     tool_calls = sum(sum(s.tools.values()) for s in ss)
     n_err = sum(errs.values())
+    old = [s for s in ss if s.resumed]
     return {
         "cycle": {"name": c["name"], "label": c["label"], "since": c["lo"].isoformat(), "until": c["hi"].isoformat()},
         "collected": dt.datetime.now(dt.timezone.utc).isoformat(),
         "sessions": len(ss),
         "resumed": sum(s.resumed for s in ss),
+        "resumed_read": sum(s.tok["read"] for s in old),
+        "resumed_turns_over": sum(s.over for s in old),
+        "copied_records": sum(s.copied for s in ss + COPIES),
+        "copied_sessions": sum(bool(s.copied) for s in ss + COPIES),
+        "copy_only_sessions": [s.sid[:8] for s in COPIES],
         "subagents": sum(s.sub for s in ss),
         "user_messages": sum(len(s.messages) for s in ss),
         "tool_calls": tool_calls,
@@ -735,6 +756,13 @@ def write(c, ss, tot, prev, commits, files, rng, stat, config):
     a("")
     tk, stk = collections.Counter(tot["tokens"]), collections.Counter(tot["sub_tokens"])
     a("- Sessions: %d (resumed from before the cycle: %d); subagents: %d" % (tot["sessions"], tot["resumed"], tot["subagents"]))
+    if tot["resumed"]:
+        a("- Of the totals below, in the resumed sessions (work of the cycle before, inside the "
+          "window): %s read, %d turns over %dk" % (mega(tot["resumed_read"]), tot["resumed_turns_over"], OVER // 1000))
+    if tot["copied_records"]:
+        a("- Records copied from another session (side chats, forks), not counted: %d in %d sessions%s"
+          % (tot["copied_records"], tot["copied_sessions"],
+             "; left out, only a copy: " + ", ".join(tot["copy_only_sessions"]) if tot["copy_only_sessions"] else ""))
     a("- User messages: %d" % tot["user_messages"])
     a("- Tool calls: %d (plus %d in subagents); errors: %d (plus %d in subagents), %s per 100 calls"
       % (tot["tool_calls"], tot["sub_tool_calls"], tot["errors"], tot["sub_errors"], tot["errors_per_100_calls"]))
