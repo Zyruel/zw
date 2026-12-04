@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.0
+
+A new skill, `release`. No hook and no command changed, nothing to change in your projects. A new
+function, so no number of the review is expected to move.
+
+- `/zw:release [version]` publishes a version of a project released on GitHub. It runs the
+  project's own "how to release" (its release skill or its `CLAUDE.md`) and holds no command of
+  any project. Around it: the checks with `verify`, a correctness review (`/code-review`) if code
+  changed since the last one, the SemVer version (the move to beta, rc or stable is the user's),
+  personal data in public repositories, the list of what goes out with the exact names of the
+  attachments and one yes for the whole (a project may ask for more), an annotated tag, a
+  pre-release when the version has a suffix, and a read-back of what was published. Then
+  `/zw:review <version>` in a new session.
+- It starts only when the user types it (`disable-model-invocation`): what it publishes cannot be
+  taken back, and its description costs no session any token.
+
 ## 0.7.0
 
 A rule for code: code files change only from a prompt of the queue, written by one session and

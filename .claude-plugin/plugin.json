@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "zw",
   "displayName": "zyruel-workflow",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "A personal way of working with Claude Code: a session-start summary, a base guard against irreversible git and shell commands, skills for setting up a project and running a session from a prompt queue to its close, a review of each work cycle, and a context band above the prompt.",
   "author": { "name": "Zyruel", "url": "https://github.com/Zyruel" },
   "homepage": "https://github.com/Zyruel/zw",
