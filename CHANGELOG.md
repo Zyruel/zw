@@ -1,5 +1,69 @@
 # Changelog
 
+## 0.9.0
+
+Two changes for projects without git, `review` becomes visible to Claude, `next` reads a prompt
+without an execution line by what it changes, and `new-project` in adopt mode offers to turn a
+project skill into an extension of a zw skill. The base guard also stops fewer commands by
+mistake, and the start of a session warns about a broken `core.hooksPath` or a stopped SSH agent.
+No command changed and nothing has to change in your projects; the guard hook changes how
+it reads a command, as described in the first item. A number of the review is expected to move:
+the errors of the guard ("changes ZW_PROTECTED_BRANCHES in a settings file") on commands that
+only read a settings file.
+
+- The guard (`guard.sh`) no longer stops a command that only reads a settings file or writes
+  somewhere else. A command changes a settings file, for the guard, when a write has a settings
+  file as its target (a redirection, `tee`, `sed -i`, the destination of `cp` or `Copy-Item`, the
+  files `mv`, `rm` or `git checkout` touch, `Set-Content` and the like), or when it runs code
+  written in line (`python -c`, a heredoc to an interpreter, `node -e`) that names
+  `ZW_PROTECTED_BRANCHES`, or names a settings file as a path and writes. Code in line cannot be
+  told from a real write by where it writes, so that case still stops, and the message now says to
+  read the file with Read or to put the script in a file. A command is split into simple commands
+  with respect for quotes: nothing inside `'...'`, and inside `"..."` only `$( )` and backticks; a
+  heredoc body is read line by line as before; if the quotes do not balance the whole command is
+  split as before, so a push to a protected branch is never missed for that reason. The other
+  rules (push, `--no-verify`, recursive `rm`) are unchanged. 66 new cases in the guard's tests (176
+  in all).
+
+- The session-start hook warns when the push would not be protected or would hang. After the
+  three usual lines it adds a line when `core.hooksPath` points to a folder that does not exist
+  or has no `pre-push` (git then runs no hook, so the check of personal data does not run), and
+  when the repository's push remote is SSH (`ssh://` or `user@host:`) and the SSH agent is not
+  running, has no keys or does not answer within 3 seconds (it runs `ssh-add -l`, taken from
+  next to `core.sshCommand` or from the `PATH`). With every thing in order, or with an https
+  remote and no `core.hooksPath`, the output is the same three lines. What it cannot tell: that
+  `bash` is missing, since the hook is a `bash` script (without Git Bash the hook fails, and
+  Claude Code does not stop for it).
+
+- `new-project` in adopt mode, after the map, looks for a project skill that does the job of a zw
+  skill that other zw skills name (at this version `close`, `decide`, `verify`, `review`) and
+  offers to give it that name and rewrite it as an extension: "load `zw:<name>` and follow its
+  steps, in its order; here is how they are done in this project, and all the steps of
+  `zw:<name>` stay", then the project's way under each step. An extension may add steps, never
+  remove or reorder one. It asks one skill at a time, says that the extension works only where the
+  plugin is loaded, proposes nothing for a skill that no zw skill names, and never offers to remove
+  from an extension the project's how (step 6, what the project repeats of the base). The adopt
+  steps after the new one move down by one: the review is now step 10.
+
+- `next` no longer reads a missing `Execution` field as "any session". A field written `—` still
+  means any session; a field that is missing (a project whose prompt model has no such field, or
+  an older prompt) is decided by the prompt's steps: if they change code files, the prompt is
+  `Sonnet, high effort`, and `next` says so, names the file that decided it and checks the session
+  as it does for a written field; if they change only documents or skills, any session; if it
+  cannot tell, it asks once.
+
+- `new-project` in adopt mode starts with git. In a folder that is not a repository, the first
+  question is git: local only, with a remote, or none, with what each costs (history, the
+  `/zw:review` run, the copy outside the computer, a closed prompt that cannot be recovered), and
+  what a `git init` above the folder the sessions start from does to Claude Code's memory folder.
+  Nothing is initialised without the user's yes.
+- `review` no longer has `disable-model-invocation`, and its description is shorter (361
+  characters, from 530) and says when to use it. Asked in words "what can we learn from the
+  sessions of this project?", Claude now sees the skill and offers it, instead of writing scripts
+  to read the transcripts. It says what the review does and starts only on the user's yes. Cost:
+  its description is in every session. In a folder that is not a git repository `collect.py`
+  still stops; the skill now says so and points to `new-project`.
+
 ## 0.8.0
 
 A new skill, `release`. No hook and no command changed, nothing to change in your projects. A new

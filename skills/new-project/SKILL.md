@@ -41,7 +41,7 @@ locale/                  ignored by git: session data, reviews
 
 ## 1. The mode
 
-- `adopt` in the argument, or a repository that already has code or documents: adopt
+- `adopt` in the argument, or a folder or repository that already has code or documents: adopt
   (section 3). If unsure, ask.
 - Otherwise: new (section 2).
 
@@ -68,32 +68,64 @@ locale/                  ignored by git: session data, reviews
 Map first, propose second, change only what the user chooses. Never rename, move or rewrite
 an existing document.
 
-1. **Read** `CLAUDE.md`, `.claude/` (skills, hooks, settings), the documents (`docs/`, the
+1. **Git first.** In the project folder run `git rev-parse --show-toplevel`. A repository: go
+   on. Not a repository: before reading anything, the first question (skill `decide`, with the
+   reason asked) is git, with these costs:
+   - **local only** (`git init`): history and a way back, `locale/` can be ignored, `/zw:review`
+     runs. Cost: no copy outside this computer; a cloud session or another machine does not see
+     the project.
+   - **with a remote:** the same, plus the copy and the other machines. Cost: a remote to create
+     and keep; if it is public, the personal data check (section 2, step 4).
+   - **no git:** nothing to set up. Cost: no history, so a closed prompt's file is gone for good
+     (section 4 says it "stays in git"); `collect.py` stops with "not inside a git repository",
+     so `/zw:review` cannot run; `locale/` has no `.gitignore` to protect it.
+   Say before a `git init` in a folder above the one the sessions start from: Claude Code keys
+   the project's automatic memory to the git root, so the memory folder changes, while
+   `.claude/settings.json` is still read from the folder the session starts in, not from the root
+   ([memory](https://code.claude.com/docs/en/memory), [settings](https://code.claude.com/docs/en/settings)).
+   Never run `git init` or create a remote without the user's yes. With "no git", leave out the
+   review step (step 10) and say in the queue README that a closed prompt is not recoverable.
+2. **Read** `CLAUDE.md`, `.claude/` (skills, hooks, settings), the documents (`docs/`, the
    README, changelogs, lists of open items or manual tests). Not the code.
-2. **Map** every document onto the types: a table with file, type, and one line on what it
+3. **Map** every document onto the types: a table with file, type, and one line on what it
    holds. One file can hold more than one type (a CLAUDE.md is often rules, architecture and
    next steps together). A type with no file is missing.
-3. **Propose only what is missing**, usually the index, the decisions file and the queue,
+4. **Propose only what is missing**, usually the index, the decisions file and the queue,
    and the list "to try by hand" (step 2 of the new mode) if the project keeps none, in the
    open items or in a file of its own. Show the map and ask which to create. A new file
    follows the project's existing style and language, and the name the project uses for the
    user.
-4. **What the project repeats of the base.** In `CLAUDE.md` and in the skills, find the
+5. **Skills that extend a zw skill.** A few zw skills are named by other zw skills: at 0.9.0
+   `close` (by `fix`, `new-project`, `next`, `verify`), `decide` (by `new-project`, `next`,
+   `release`, `verify`), `verify` and `review` (each by `new-project` and `release`). To check the
+   list again, grep the other `SKILL.md` in `${CLAUDE_SKILL_DIR}/..` for ``skill `name` `` and
+   `/zw:name`. When the map or `.claude/skills/` shows a project skill that does the job of one of
+   these, propose to give it that name and rewrite it as an extension of the zw skill, in the
+   project's language: in its first lines, "this skill extends `zw:<name>`: load `zw:<name>` and
+   follow its steps, in its order; here is how they are done in this project, and all the steps
+   of `zw:<name>` stay"; then, under each step of the zw skill that the project does in its own
+   way, that way. An extension may add steps, never remove or reorder one: on how, the project
+   wins; on which steps, the base. Say the cost: the extension works where the plugin is
+   loaded, and a session without it has only the project's how. A project skill that overlaps a
+   zw skill nobody names: propose nothing. Ask with a yes, one skill at a time; the references
+   to a renamed skill are fixed in step 8.
+6. **What the project repeats of the base.** In `CLAUDE.md` and in the skills, find the
    passages the base now carries: language with the user, evidence before proposals, decided
    and proposed, how to ask, commit only when asked, the session close, what the guard
    blocks (`--no-verify`, force pushes, pushes to protected branches, recursive deletes on a
    variable), the session skills. For each: file and line, what it says, where it is now.
    Keep what is the project's: language of its documents, branch names, how to verify,
-   domain rules, and rules more precise than the base.
-5. **Ask before removing**, naming the passages (a yes to "all" is asked again by name).
+   domain rules, rules more precise than the base, and the how written in an extension of a
+   zw skill (step 5): it is the project's, so it is never proposed for removal.
+7. **Ask before removing**, naming the passages (a yes to "all" is asked again by name).
    Say the cost: the base exists only where it is installed, so a session without it (a
    cloud session, another machine) loses what is removed.
-6. **Remove and move.** A removed passage leaves nothing; a passage that moves to the index
+8. **Remove and move.** A removed passage leaves nothing; a passage that moves to the index
    or the queue leaves a one-line pointer. The decision that removes them lists each passage
    and where it is now. Fix the other documents that pointed to a moved passage.
-7. **Decisions** start with the decisions of this session. Older choices stay where they
+9. **Decisions** start with the decisions of this session. Older choices stay where they
    are; the index says where.
-8. **The review** (`/zw:review`): a folder ignored by git for its data (`locale/` in
+10. **The review** (`/zw:review`): a folder ignored by git for its data (`locale/` in
    `.gitignore`, or `--out` to a folder already ignored); `.claude/review.json` with the
    project's error categories, build command and process files, if it has them. If earlier
    review data exist elsewhere, copy the last `<cycle>-data.json` there, so the first review

@@ -1,14 +1,16 @@
 ---
 name: review
-description: Review of a work cycle of the project (between two releases, or from a date) - a script collects the data from the Claude Code transcripts and git (sessions, errors by category, repeated commands, inline Python, context, skills, files touched), then Claude checks the proposals of the previous review, judges process, decisions, skills, scripts, permissions and hooks, and writes numbered proposals in a private report. Only the proposals the user chooses are applied. Optional argument - the version (tag), or --since YYYY-MM-DD.
+description: Review of a work cycle (between two releases, or from a date) - a script collects the data from the Claude Code transcripts and git, Claude judges process, skills, scripts and permissions and writes numbered proposals in a private report; the user chooses which to apply. Use when the user asks what can be learned from a project's sessions, or after a release.
 argument-hint: "[version [previous]] | --since YYYY-MM-DD"
-disable-model-invocation: true
 allowed-tools: Bash(python -I -X utf8 ${CLAUDE_SKILL_DIR}/collect.py *)
 ---
 
 # Review of a work cycle
 
-Started by the user, usually after a release and in a new session, with a free context.
+Usually started by the user after a release, in a new session with a free context. If Claude
+starts it from a request in words ("what can we learn from these sessions?"), it first says what
+the review will do and that a new session is better (it reads every transcript of the cycle), and
+starts only on the user's yes.
 
 The review **looks at how the work was done, not at the project's code**: what cost time, what
 is repeated by hand, which rules did not hold. It proposes and waits. The changes it makes touch
@@ -49,6 +51,9 @@ review's comparison). Options: `--out` another folder, `--config` another config
 
 - **Output folder not ignored by git:** the script refuses. Tell the user: `locale/` must be in
   `.gitignore` first. Add it only with their yes.
+- **Not a git repository:** the script stops ("not inside a git repository"). Say it; git is the
+  first question of `new-project` in adopt mode. Do not write scripts to read the transcripts
+  instead.
 - **Zero sessions, or a short window with many commits:** the transcripts are not on this
   computer (cloud sessions, another PC). Stop and say it: the review can be done on git alone,
   saying that half of the data is missing.

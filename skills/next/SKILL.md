@@ -49,7 +49,16 @@ know your model. If they do not match the field, say so before marking it in pro
 say how to start the right session (the queue README says how; in the desktop app, model and
 effort are picked under the message box before the first message; from a terminal
 `claude --model sonnet --effort high`), then run this skill there with the number. Go on
-here only if the user says so. A field that is missing or `—` means any session.
+here only if the user says so. A field written `—` means any session.
+
+A field that is **missing** (the project's prompt model has no such field, or the prompt is older
+than it) does not mean any session. Read the prompt's steps and the files they name:
+
+- they change code files (`.py`, `.sh`, `.ts`, `.cpp`, `.gd` and the like, not skills,
+  documents or configuration): treat the prompt as `Sonnet, high effort`, say so naming the file
+  that decided it and that the field is missing, and check the session as above;
+- they change only documents or skills: any session;
+- you cannot tell: ask the user once, naming the files in doubt.
 
 ## 3. Mark it in progress
 
