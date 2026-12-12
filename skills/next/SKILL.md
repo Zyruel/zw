@@ -1,19 +1,25 @@
 ---
 name: next
-description: Pick the next piece of work from the project's prompt queue (docs/prompt/) - show the ready prompts with their dependencies and the ones in progress, mark the chosen one "in progress" and start it. Use at the start of a session, when the user asks what is next, or names a prompt number to work on.
+description: Pick the next piece of work from the project's prompt queues (docs/prompt/ and docs/<area>/prompt/) - show the ready prompts with their dependencies and the ones in progress, mark the chosen one "in progress" and start it. Use at the start of a session, when the user asks what is next, or names a prompt number to work on.
 argument-hint: "[prompt number]"
 ---
 
 # The next prompt
 
-A prompt is one task for one session, in its own file in the project's queue (usually
-`docs/prompt/`, with a `README.md` that holds the queue table and the prompt model). The
-queue README is the authority on its states and columns; use its words, in the project's
-language. If the project has no queue, say so and stop.
+A prompt is one task for one session, in its own file in a queue of the project: a folder
+with a `README.md` that holds the queue table and the prompt model. A project has the queue
+`docs/prompt/`, or one queue per area `docs/<area>/prompt/` (one level under `docs/`, the area
+is the folder's name: `core`, `z-f`), or both. Each queue's README is the authority on its
+states and columns; use its words, in the project's language. If the project has no queue,
+say so and stop.
 
 The header line of each prompt, as it is now:
 
-!`head -n 2 docs/prompt/[0-9]*.md 2>/dev/null || true`
+!`head -n 2 docs/prompt/[0-9]*.md docs/*/prompt/[0-9]*.md 2>/dev/null || true`
+
+Prompt numbers are unique across the project's queues. Name a prompt of an area queue with
+the area in front (`z-f/101`), one of `docs/prompt/` with the number alone. A dependency is
+written `NNN` or `area/NNN`; either finds it, in any queue.
 
 ## 1. Show the queue
 
@@ -23,9 +29,9 @@ in another worktree) may have closed prompts or changed the files of the one you
 start. The session-start line is not enough: it compares with the last fetched copy of the
 remote, so it can say "in sync" when it is not.
 
-Read the queue table and each prompt's header line (state, after, in parallel with,
-execution). A prompt that is closed has no file and no row: a dependency on it is met. Show,
-shortest first:
+Read each queue's table and each prompt's header line (state, after, in parallel with,
+execution). A prompt that is closed has no file and no row in any queue: a dependency on it is
+met. Show all the queues together, shortest first:
 
 - **can start:** ready, every dependency closed, and not in conflict with a prompt in
   progress;
@@ -35,7 +41,7 @@ shortest first:
 Two prompts may run at the same time only if one lists the other under "in parallel with".
 If a ready prompt has its dependencies met but a prompt in progress does not list it as
 parallel, it waits, and you say why. If the table and a file disagree, the file wins: say so
-and fix the table.
+and fix the table of that prompt's queue.
 
 If the user gave a number, check it can start and go on; otherwise ask which one (one
 question, the recommended one first: the one that unblocks the most others).
@@ -62,8 +68,8 @@ than it) does not mean any session. Read the prompt's steps and the files they n
 
 ## 3. Mark it in progress
 
-- In the prompt's header line and in its row of the queue table, set the state to the
-  queue's word for "in progress".
+- In the prompt's header line and in its row of its own queue's table, set the state to
+  that queue's word for "in progress".
 - If the session works on a branch or in a worktree other than the main checkout, write it
   next to the state (`in progress · branch feat/x`): a parallel session and the closing need
   to know where the work is, and they cannot see uncommitted files in another worktree.

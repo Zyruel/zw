@@ -287,8 +287,7 @@ def without_cd(cmd):
 def command_key(cmd):
     """The command reduced to its form (program, subcommand or script), to count repetitions
     without the arguments splitting them."""
-    segs = re.split(r"\s*(?:&&|\|\||;|\|)\s*", without_cd(cmd))
-    segs = [s for s in segs if s and not re.match(r"^(cd\b|set-location\b|\$?\w+=\S*$)", s, re.I)]
+    segs = pieces(cmd)
     if not segs:
         return "cd"
     s = re.sub(r"^(\w+=\S+\s+)+", "", segs[0])
@@ -311,9 +310,43 @@ def command_key(cmd):
     return p
 
 
+# Commands that only read: Claude Code runs them without a rule, also as a piece of a compound
+# command (https://code.claude.com/docs/en/permissions). An approximation of its own list:
+# sed, awk and find are left out because they can write.
+READS = {"grep", "rg", "cat", "head", "tail", "ls", "file", "wc", "echo", "printf", "cut", "sort",
+         "uniq", "diff", "cmp", "stat", "test", "[", "true", "pwd", "get-content", "select-string",
+         "get-childitem", "write-output", "write-host", "select-object", "measure-object"}
+SPLIT = re.compile(r"\s*(?:&&|\|\||\|&|;|\||\n)\s*")
+
+
+def pieces(cmd):
+    """The pieces of a compound command, without cd and variable assignments."""
+    segs = SPLIT.split(without_cd(cmd))
+    return [x for x in segs if x and not re.match(r"^(cd\b|set-location\b|\$?\w+=\S*$)", x, re.I)]
+
+
 def allowed(tool, cmd, rules):
-    c = without_cd(cmd)
-    return any(t == tool and rx.match(c) for t, rx in rules)
+    """Allowed without a prompt by the rules: the whole command matches a rule, or every piece of
+    it (split at &&, ||, ;, |, newlines) matches a rule or only reads, as Claude Code checks a
+    compound command. The split ignores quotes: an approximation."""
+    def ok(c):
+        return any(t == tool and rx.match(c) for t, rx in rules)
+    if ok(without_cd(cmd)):
+        return True
+    ps = pieces(cmd)
+    return bool(ps) and all(ok(x) or reads(x) for x in ps)
+
+
+# A redirection to a file (> x, >> x, 2> x), not to /dev/null, $null, NUL or another descriptor.
+WRITES_TO = re.compile(r">>?\s*(?!&|/dev/null\b|\$null\b|nul\b)\S", re.I)
+
+
+def reads(piece):
+    """The piece only reads: its program is in READS and it writes no file (a redirection, sort -o)."""
+    w = piece.split()
+    if not w or w[0].lower() not in READS or WRITES_TO.search(piece):
+        return False
+    return not (w[0].lower() == "sort" and any(a == "-o" or a.startswith(("-o", "--output")) for a in w[1:]))
 
 
 # ------------------------------------------------------------------- the transcripts
@@ -379,6 +412,9 @@ class Session:
         self.build = collections.Counter()
         self.cost = None
         self.models = collections.Counter()
+        self.efforts = collections.Counter()
+        # Per "model / effort" of the turn that made the call: calls, errors, hook blocks.
+        self.by_run = collections.defaultdict(collections.Counter)
         self.versions = set()
         self.compactions = 0
         self.big_results = 0
@@ -427,7 +463,7 @@ def human_message(o):
 
 
 def examine(path, s, lo, hi, rules, cats, build, sub=False):
-    uses = {}           # tool_use_id -> (name, command)
+    uses = {}           # tool_use_id -> (name, command, model / effort of the turn)
     inside = False
     for o in records(path):
         t = o.get("type")
@@ -463,6 +499,11 @@ def examine(path, s, lo, hi, rules, cats, build, sub=False):
             if m:
                 s.messages.append((w, m))
         msg = o.get("message") or {}
+        run = None
+        if t == "assistant" and not sub:
+            model = msg.get("model") or ""
+            model = re.sub(r"^claude-", "", model) if model and not model.startswith("<") else "?"
+            run = "%s / %s" % (model, o.get("effort") or "?")
         u = msg.get("usage")
         if t == "assistant" and isinstance(u, dict) and msg.get("id") not in s.ids:
             s.ids.add(msg.get("id"))
@@ -478,6 +519,8 @@ def examine(path, s, lo, hi, rules, cats, build, sub=False):
                     s.contexts.append(read + written)
                 if msg.get("model") and not msg["model"].startswith("<"):
                     s.models[msg["model"]] += 1
+                if o.get("effort"):
+                    s.efforts[o["effort"]] += 1
         content = msg.get("content")
         if not isinstance(content, list):
             continue
@@ -491,7 +534,8 @@ def examine(path, s, lo, hi, rules, cats, build, sub=False):
                     continue
                 s.tools[name] += 1
                 cmd = inp.get("command") if name in ("Bash", "PowerShell") else None
-                uses[b.get("id")] = (name, cmd)
+                uses[b.get("id")] = (name, cmd, run)
+                s.by_run[run or "?"]["calls"] += 1
                 if name == "Skill":
                     s.skills[inp.get("skill", "?")] += 1
                 elif name in ("Agent", "Task"):
@@ -509,7 +553,7 @@ def examine(path, s, lo, hi, rules, cats, build, sub=False):
                     s.sub_errors += bool(b.get("is_error"))
                     continue
                 s.big_results += len(text) > BIG_RESULT
-                name, cmd = uses.get(b.get("tool_use_id"), ("?", None))
+                name, cmd, run = uses.get(b.get("tool_use_id"), ("?", None, None))
                 if build and cmd and build[0].search(cmd):
                     s.build["runs"] += 1
                     if b.get("is_error"):
@@ -517,7 +561,10 @@ def examine(path, s, lo, hi, rules, cats, build, sub=False):
                     if build[1] and build[1].search(text):
                         s.build["with warnings"] += 1
                 if b.get("is_error"):
-                    s.errors[category(text, cats)] += 1
+                    k = category(text, cats)
+                    s.errors[k] += 1
+                    s.by_run[run or "?"]["errors"] += 1
+                    s.by_run[run or "?"]["hook blocks"] += k.startswith("hook")
             elif b.get("type") == "text" and "[Request interrupted by user" in b.get("text", ""):
                 s.interruptions += 1
         d = o.get("permissionDecision")
@@ -655,6 +702,14 @@ def totals(c, ss, commits, mem):
     tool_calls = sum(sum(s.tools.values()) for s in ss)
     n_err = sum(errs.values())
     old = [s for s in ss if s.resumed]
+    runs = collections.defaultdict(collections.Counter)
+    for s in ss:
+        for k, v in s.by_run.items():
+            runs[k].update(v)
+            runs[k]["sessions"] += 1
+    by_run = {k: dict(v, errors_per_100_calls=round(100 * v["errors"] / v["calls"], 2) if v["calls"] else 0)
+              for k, v in sorted(runs.items(), key=lambda kv: -kv[1]["calls"])}
+    no_cost = [s.sid[:8] for s in ss if s.cost is None]
     return {
         "cycle": {"name": c["name"], "label": c["label"], "since": c["lo"].isoformat(), "until": c["hi"].isoformat()},
         "collected": dt.datetime.now(dt.timezone.utc).isoformat(),
@@ -690,6 +745,8 @@ def totals(c, ss, commits, mem):
         "turns_over_pct": round(100 * sum(x > OVER for x in contexts) / len(contexts), 1) if contexts else 0,
         "tokens_over_pct": round(100 * over_tok / ctx_sum, 1),
         "cost_usd": round(sum(s.cost or 0 for s in ss), 2),
+        "cost_missing": no_cost,
+        "by_model_effort": by_run,
         "commits": len(commits),
         "read_per_commit": tk["read"] // len(commits) if commits else 0,
         "memory": mem,
@@ -777,7 +834,12 @@ def write(c, ss, tot, prev, commits, files, rng, stat, config):
       "turns over %dk: %d (%s%% of the turns, %s%% of the context tokens) in %d sessions"
       % (mega(tot["context_mean"]), mega(tot["context_first_median"]), mega(tot["peak_max"]), mega(tot["peak_median"]),
          OVER // 1000, tot["turns_over"], tot["turns_over_pct"], tot["tokens_over_pct"], tot["sessions_over"]))
-    if tot["cost_usd"]:
+    missing = tot.get("cost_missing") or []
+    if tot["cost_usd"] and missing:
+        a("- Cost recorded by the sessions: partial, %.2f $ from %d sessions of %d; not recorded in %s "
+          "(compare tokens). For resumed sessions it is the whole cost, also from before the cycle"
+          % (tot["cost_usd"], tot["sessions"] - len(missing), tot["sessions"], ", ".join(missing)))
+    elif tot["cost_usd"]:
         a("- Cost recorded by the sessions: %.2f $ (for resumed sessions it is the whole cost, also "
           "from before the cycle)" % tot["cost_usd"])
     else:
@@ -786,6 +848,14 @@ def write(c, ss, tot, prev, commits, files, rng, stat, config):
     a("- Claude Code memory of the project: %d files, %s bytes, MEMORY.md %d lines" % (m["files"], m["bytes"], m["index_lines"]))
     a("- Git (%s): %d commits; %s; %s tokens read per commit" % (rng, len(commits), stat or "no difference", mega(tot["read_per_commit"])))
     a("")
+    if tot.get("by_model_effort"):
+        a("By model and effort of the turn that made the call (`effort` of the `assistant` record; "
+          "subagents left out):")
+        a("")
+        L += table(["model / effort", "sessions", "tool calls", "errors", "per 100 calls", "hook blocks"],
+                   [[k, v.get("sessions", 0), v.get("calls", 0), v.get("errors", 0), v["errors_per_100_calls"],
+                     v.get("hook blocks", 0)] for k, v in tot["by_model_effort"].items()])
+        a("")
 
     if prev:
         a("## Compared with the previous cycle (%s)" % prev["cycle"]["name"])
@@ -808,18 +878,19 @@ def write(c, ss, tot, prev, commits, files, rng, stat, config):
     a("Cloud sessions and sessions on other computers leave no transcripts here.")
     a("")
     rows = []
-    has_cost = bool(tot["cost_usd"])
+    has_cost = bool(tot["cost_usd"])   # a session without the record shows "-"
     for s in ss:
         rows.append([s.sid[:8], clean(short(s.title or "(no title)", 50)), local(s.start), local(s.end),
                      len(s.messages), sum(s.tools.values()), sum(s.errors.values()), s.sub,
                      mega(s.tok["read"]) + (" *" if s.resumed else ""), mega(s.tok["output"]),
                      mega(sum(s.contexts) // len(s.contexts)) if s.contexts else "-", mega(s.peak), s.over,
                      s.compactions, mega(s.sub_tok["read"]) if s.sub_tok else "-",
-                     ", ".join(re.sub(r"^claude-", "", k) for k, _ in s.models.most_common(2)) or "-"]
+                     ", ".join(re.sub(r"^claude-", "", k) for k, _ in s.models.most_common(2)) or "-",
+                     ", ".join(k for k, _ in s.efforts.most_common(2)) or "-"]
                     + (["%.2f" % s.cost if s.cost else "-"] if has_cost else [])
                     + [", ".join("%s %d" % kv for kv in s.skills.most_common()) or "-"])
     L += table(["id", "title", "start", "end", "msg", "tools", "errors", "sub", "read", "out", "mean ctx",
-                "peak", ">%dk" % (OVER // 1000), "compact", "read sub", "model"] + (["cost $"] if has_cost else []) + ["skills"], rows)
+                "peak", ">%dk" % (OVER // 1000), "compact", "read sub", "model", "effort"] + (["cost $"] if has_cost else []) + ["skills"], rows)
     a("")
     a("`read`: tokens read from cache (the context read again at every turn, the biggest item); "
       "`mean ctx` and `peak`: context per turn; `>%dk`: turns beyond that size. `*` session resumed "
@@ -868,8 +939,9 @@ def write(c, ss, tot, prev, commits, files, rng, stat, config):
 
     a("## Most used shell commands")
     a("")
-    a("`allowed`: how many times the command was already allowed by a rule in the project or user "
-      "settings. A frequent command never allowed is a candidate for a rule or a script.")
+    a("`allowed`: how many times the command was already allowed by the rules in the project or user "
+      "settings: a compound command when every piece matches a rule or only reads, as Claude Code "
+      "checks it. A frequent command never allowed is a candidate for a rule or a script.")
     a("")
     cm, ok, sess, example = collections.Counter(), collections.Counter(), collections.defaultdict(set), {}
     for s in ss:

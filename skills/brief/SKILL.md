@@ -11,8 +11,9 @@ point to the rest.
 
 ## The model
 
-Use the prompt model of the project (usually in `docs/prompt/README.md`), in the project's
-language. If the project has none, use this one:
+Use the prompt model of the queue the prompt goes in (in its `README.md`: `docs/prompt/` or
+`docs/<area>/prompt/`), in the project's language; if that README points to another queue's
+model, use that one. If the project has none, use this one:
 
 ```text
 # NNN · Title
@@ -53,10 +54,13 @@ close) are not repeated: the base and the project bring them.
 
 ## Which brief
 
-- **A new prompt for the queue:** take the next free number (look in git history too:
-  `git log --all --format= --name-only -- docs/prompt/`), write the file, add its row to the
-  queue table with the dependencies. State "ready" only if every choice it needs is made or
-  listed under "to ask"; otherwise "draft".
+- **A new prompt for the queue:** if the project has more than one queue (`docs/prompt/`
+  and `docs/<area>/prompt/`) and the task does not say which area, ask. Take the next free
+  number: numbers are unique across all the queues, so look in every queue and in git history
+  (`git log --all --format= --name-only -- docs/prompt/ 'docs/*/prompt/'`). Write the file,
+  add its row to that queue's table with the dependencies; a dependency in another queue is
+  written `area/NNN` (`NNN` alone for `docs/prompt/`). State "ready" only if every choice it
+  needs is made or listed under "to ask"; otherwise "draft".
 - **Hand-over of the current task:** if the task comes from a prompt, the brief names that
   prompt and adds only a "where it stands" part. Otherwise write the whole brief. In both
   cases give the new session:

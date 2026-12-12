@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.9.1
+
+`close` removes a closed prompt with `git rm -q -f`; the review data split errors by model and
+effort, say when the cost is partial and judge compound commands piece by piece; the guard
+takes the protected branches of the repository a push runs in, so a private `locale/` nested in
+the project can push its `main`. To change in your projects: only where Claude should push a
+nested repository, run `git -C <repo> config zw.protectedBranches ""` yourself (`'""'` in
+Windows PowerShell 5.1, which drops an empty argument). Numbers of the
+review expected to move: the failed `git rm` of a closed prompt ("the following file has local
+modifications"), the `allowed` column of shell commands, which grows for compound commands, and
+the guard's blocks "pushes to the protected branch main" in a nested repository.
+A project can now keep one prompt queue per area, `docs/<area>/prompt/`, beside or instead of
+`docs/prompt/`; a project with the single queue works as before.
+
+- Guard: the protected branches of a push come from `zw.protectedBranches` in the git config
+  of the repository the push runs in (`git config --local`, includes ignored), if it is set;
+  otherwise from `ZW_PROTECTED_BRANCHES`, as before; otherwise `main`. The repository follows
+  `git -C` and a `cd` before the push (`cd`, `Set-Location`, `pushd`); a `cd` in a subshell, a
+  group, a pipe, after `||` or `&`, or one that may fail before a `;`, cannot be followed, and
+  then every directory the command may run in counts, with a hint to use `git -C`. The guard
+  stops `git config` that changes the key (or removes the section `zw`) and writes of a git
+  config file (`.git/config`, `~/.gitconfig`) that name the key or that hold it, as it does
+  for the variable in settings.
+- Guard: a redirection after `git push` (`git push origin 2>&1`) was taken as the branch to
+  push, so a push of the current protected branch passed. It is now skipped, and so is one
+  written against the branch (`git push origin main>log` pushes `main`).
+- Guard: a push of the current branch (`git push`, `HEAD`) from a repository the guard cannot
+  find (`git -C $R`, `cd $X`, a `cd` to a directory that is not there) is stopped while some
+  branch is protected: it may be a protected one. Write the path out, or name the branch.
+- Guard: the path of a `cd` in quotes is taken whole (`cd "My Dir" && git push`).
+- Guard: a command that names `zw.protectedBranches` and writes to a target it cannot know (a
+  variable, a substitution) is stopped, and a relative target after a `cd` is seen from there
+  (`cd .git && ... >> config` writes `.git/config`).
+- Queues per area: `next`, `close`, `brief`, `new-project` and the guard's notice read
+  `docs/prompt/` and every `docs/<area>/prompt/` (one level under `docs/`). `next` shows all
+  the queues together, with the area before the number (`z-f/101`), and finds a dependency
+  written `NNN` or `area/NNN` in any queue; `close` removes the row from the prompt's own
+  queue and looks for the prompts waiting on it in all of them; `brief` asks the area when
+  there is more than one queue, takes the next free number across all queues and their git
+  history, and uses the model of the queue's README, or the one it points to; `new-project`
+  in adopt mode does not propose `docs/prompt/` to a project with area queues. The guard's
+  notice comes only when no prompt of any queue is in progress.
+
+- `close` removes the file of a closed prompt with `git rm -q -f <file>`: `next` marked it in
+  progress, so at the end of the session the file is always modified and a plain `git rm` fails.
+  A project that wants it without a permission prompt allows `git rm -q -f` in its
+  `.claude/settings.json`.
+- `collect.py` (`/zw:review`): the summary has a table of tool calls, errors, errors per 100 calls
+  and hook blocks by model and effort of the turn that made the call (`effort` of the `assistant`
+  record), and the sessions table an `effort` column. In the 1.0.0-beta.13 of a project, Sonnet
+  at high effort made 1.4 errors per 100 calls, Sonnet at medium 4.05, Opus at medium 0.83, Opus
+  at high 1.1.
+- `collect.py`: when some sessions have no cost record, the cost is written as partial, with
+  the sessions it misses, instead of a sum that looks whole.
+- `collect.py`: a compound command (`&&`, `||`, `;`, `|`, newlines) counts as allowed when every
+  piece matches a rule or only reads, as Claude Code checks it
+  ([permissions](https://code.claude.com/docs/en/permissions)). In the same cycle a test script
+  run after other commands went from 8 to 22 allowed of 47. A piece that writes a file (a
+  redirection to a file, `sort -o`) does not count as only reading.
+
 ## 0.9.0
 
 Two changes for projects without git, `review` becomes visible to Claude, `next` reads a prompt

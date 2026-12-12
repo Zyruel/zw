@@ -45,8 +45,10 @@ named too, so the user can see it.
 
 If the session came from a prompt of the queue:
 
-- **every "done when" is met:** remove the prompt file (`git rm`: it stays in git history)
-  and its row in the queue table. Prompts that waited only on it can now start: say which.
+- **every "done when" is met:** remove the prompt file with `git rm -q -f <file>` (`-f`
+  because marking it in progress modified it; it stays in git history) and its row in the
+  table of its own queue (`docs/prompt/` or `docs/<area>/prompt/`). Prompts that waited only
+  on it can now start: look for them in every queue (`After: NNN` or `area/NNN`) and say which.
 - **something is missing:** do not close it without the user's yes. Propose either keeping
   it in progress, or setting it back to ready with its steps rewritten to what is left.
 - **parallel work:** if a prompt listed as "in parallel with" this one ran on another branch

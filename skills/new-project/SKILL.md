@@ -35,6 +35,7 @@ docs/
   README.md              index: file, what for, when read, how updated
   rules, architecture, decisions, open items, ideas    (one file each)
   prompt/                the queue: README.md with the table and the model, one file per prompt
+  <area>/prompt/         optional, one queue per area of a larger project, the same shape
   domain/                only where needed
 locale/                  ignored by git: session data, reviews
 ```
@@ -58,7 +59,12 @@ locale/                  ignored by git: session data, reviews
 3. `.claude/settings.json`: permissions for the read-only commands the project will use.
    Protected branches (`ZW_PROTECTED_BRANCHES`, default `main`): the guard does not let
    Claude write that line; if the project needs other branches, tell the user the line to
-   add.
+   add. The variable holds for every repository the session pushes from: if `locale/` is (or
+   later becomes) a git repository of its own that Claude should push, tell the user to run
+   `git -C locale config zw.protectedBranches ""` on each computer (the guard reads it first,
+   and does not let Claude write it). In Windows PowerShell 5.1 the empty value is `'""'`:
+   `""` is dropped and the line only reads; `git -C locale config --get zw.protectedBranches`
+   exits 0 once it is set.
 4. A public repository: say how to turn on the personal data check (`git-hooks/pre-push` of
    this plugin, with `git config core.hooksPath <folder>`), or the project's own, and let the
    user run it.
@@ -90,7 +96,8 @@ an existing document.
 3. **Map** every document onto the types: a table with file, type, and one line on what it
    holds. One file can hold more than one type (a CLAUDE.md is often rules, architecture and
    next steps together). A type with no file is missing.
-4. **Propose only what is missing**, usually the index, the decisions file and the queue,
+4. **Propose only what is missing**, usually the index, the decisions file and the queue (a
+   project with area queues `docs/<area>/prompt/` has its queue: do not propose `docs/prompt/`),
    and the list "to try by hand" (step 2 of the new mode) if the project keeps none, in the
    open items or in a file of its own. Show the map and ask which to create. A new file
    follows the project's existing style and language, and the name the project uses for the
@@ -130,7 +137,9 @@ an existing document.
    project's error categories, build command and process files, if it has them. If earlier
    review data exist elsewhere, copy the last `<cycle>-data.json` there, so the first review
    compares. A review skill of the project stays until this one has run on a real cycle.
-   Run `collect.py` once on the last cycle to check the folder and the config.
+   Run `collect.py` once on the last cycle to check the folder and the config. If `locale/`
+   is a git repository of its own, check `git -C locale config --get zw.protectedBranches`:
+   when it is not set and Claude should push there, say the line of section 2, step 3.
 
 ## 4. The queue
 
@@ -141,6 +150,12 @@ the prompt model. Copy the model from `${CLAUDE_SKILL_DIR}/../brief/SKILL.md`
 starts a prompt marks it in progress, who closes it removes its file (it stays in git) and
 its row. Prompt files are named `NNN-name.md`. The fixed rules of the base are not written
 in the model.
+
+A larger project may keep one queue per area, `docs/<area>/prompt/` (one level under `docs/`,
+the folder's name is the area), beside `docs/prompt/` or instead of it. Each has its own
+README with its table; the model is written once, and the other READMEs point to it. Prompt
+numbers are unique across the queues; a dependency in another queue is written `area/NNN`.
+`next`, `close`, `brief` and the guard read every queue.
 
 ## 5. Close
 

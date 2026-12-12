@@ -36,7 +36,8 @@ happen in any project:
   branches;
 - pushes to a protected branch, also a bare `git push` while on it;
 - recursive deletes on a path built from a variable (`rm -rf "$DIR"`, `Remove-Item -Recurse $p`);
-- changes to `ZW_PROTECTED_BRANCHES` in a settings file.
+- changes to `ZW_PROTECTED_BRANCHES` in a settings file, or to `zw.protectedBranches` in a git
+  config file.
 
 Claude gets the reason and can rephrase or ask you. The guard sees only the text of the
 command Claude runs: a push made by a script passes. Real branch protection belongs in a git
@@ -53,11 +54,28 @@ separated by spaces or commas. Unset, it is `main`. Set it in your project's
 An empty string protects no branch, for a repository where pushing `main` is the normal flow.
 Write this line yourself: the guard does not let Claude add, change or remove it.
 
+The variable holds for every repository the session pushes from. A repository can have its own
+list in its git config, which comes first: for a private repository nested in the project (such
+as `locale/`) that Claude should push to,
+
+```sh
+git -C locale config zw.protectedBranches ""
+```
+
+In Windows PowerShell 5.1 write `'""'` instead of `""`: it drops an empty argument, and the line
+becomes a read that prints nothing. Check with `git -C locale config --get zw.protectedBranches`
+(exit code 0 when set, even if empty).
+
+Same format; it stays on this computer (git config is not cloned), and the guard does not let
+Claude write it either. The guard follows `git -C` and a `cd` before the push; when a `cd` sits in
+a subshell, a pipe or after `||` and it cannot tell where the push runs, every directory counts.
+
 **Code from a prompt:** when a code file of the project (`.py`, `.sh`, `.ts`, `.cpp`, `.gd`
-and the like; not Markdown) is about to change by Edit or Write and no prompt in `docs/prompt/`
-is in progress, the guard gives Claude a notice, once per session, without blocking: code
-changes only from a prompt, run by another session, unless you asked for that change now. A
-project without `docs/prompt/` gets no notice, and neither does a change made by a command.
+and the like; not Markdown) is about to change by Edit or Write and no prompt of the queues
+(`docs/prompt/`, `docs/<area>/prompt/`) is in progress, the guard gives Claude a notice, once per
+session, without blocking: code changes only from a prompt, run by another session, unless you
+asked for that change now. A project without a queue gets no notice, and neither does a change
+made by a command.
 
 **Project rules:** a project adds its own checks with its own `PreToolUse` hook in
 `.claude/settings.json`. Claude Code runs every matching hook, and a block from any of them wins.
@@ -70,7 +88,7 @@ skill names and their text are English.
 
 | Skill | What it does |
 | --- | --- |
-| `/zw:next [n]` | Brings the remote up to date and says if the branch is behind. Shows the prompt queue (`docs/prompt/`): what can start, what is in progress, what waits and on what. Checks that the session's model and effort match the prompt's `Execution` field, marks it in progress and starts it. |
+| `/zw:next [n]` | Brings the remote up to date and says if the branch is behind. Shows the prompt queues (`docs/prompt/` and `docs/<area>/prompt/`) together: what can start, what is in progress, what waits and on what. Checks that the session's model and effort match the prompt's `Execution` field, marks it in progress and starts it. |
 | `/zw:close` | Runs the checks, compares point by point the request with what is done and not verified, updates the documents, writes down the changes left uncommitted, closes the prompt (removes its file and its row), two-line retrospective. |
 | `/zw:brief` | Writes a new prompt for the queue, with the model and effort that run it (`Sonnet, high effort` for code), or hands the current task over to a new session. |
 | `/zw:decide` | Asks the user one choice per question, at most four, asks the reason, writes the decision and keeps the options not chosen. |
@@ -83,6 +101,10 @@ skill names and their text are English.
 session) and a `README.md` with the queue table and the prompt model. Each prompt starts
 with a header line: state (draft, ready, in progress), the prompts it comes after, the
 prompts it can run in parallel with. A closed prompt leaves the folder and stays in git.
+A larger project can keep one queue per area, `docs/<area>/prompt/` (one level under `docs/`,
+the area is the folder's name), beside `docs/prompt/` or instead of it. Prompt numbers are
+unique across the queues, so `NNN` alone finds a prompt; `/zw:next` shows it as `area/NNN`, and
+a dependency in another queue can be written that way.
 
 ### Review of a work cycle
 
