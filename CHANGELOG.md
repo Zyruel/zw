@@ -1,5 +1,86 @@
 # Changelog
 
+## 0.9.2
+
+`brief` writes the brief of a child session (one that another session starts) with four
+things: the changes to `.claude/` of the main folder are written exact in the final report and
+the parent applies them, a decision taken is taken off the parent's list of questions, who
+commits, and how it ends (`close`, then it archives itself if everything is committed and
+nothing is pending). `close` stops the test instances the session started, by PID, and says
+what a child commits. `brief` asks for the commit of a prompt it wrote for the queue. A prompt run by Sonnet is
+written more complete (code points, exact commands, when to stop, starting state). To change
+in your projects: nothing. Numbers of the review expected to move: refused edits to `.claude/`
+from child sessions, commits asked twice or made by another session, test instances left
+running, searches and questions of a Sonnet session for what its prompt did not say.
+
+- `release` (prompt 033, zw#8): works for the destination the project's "how to release"
+  names, not only a GitHub release: a shared folder, a server, a store. The last published
+  version is read where the project publishes (the remote's tags, or the version file in the
+  destination); the personal-data check covers a public repository or destination; the list
+  and the one yes cover what leaves the machine wherever it goes, with no push when there is
+  no remote; the annotated tag stays (local without a remote) and the pre-release flag applies
+  only where the destination has one; the final read-back lists what the destination holds
+  (names, sizes or hashes against the local files, the version file written last). A project
+  on GitHub releases as before. To change in your projects: nothing. Number to watch in the
+  next review of the project that opened the Issue: steps of the method repeated in its own
+  release skill (4 → 0).
+- `release` (prompt 034, zw#8, zw#3): a new step before the yes shows what the user has not
+  seen: the entries "to try by hand" added or changed since the last tag (read from the
+  `git log -p` of the project's list), with who tried each, and the decisions still proposed
+  by Claude in the register, skipping those replaced or confirmed, one question each with
+  `decide`. Both are asked apart from the yes; publishing with an untried entry is the user's
+  choice. The steps after it are numbered 6 to 8. To change in your projects: nothing. Number
+  to watch in the next review of the project that opened the Issue: decisions still proposed
+  after a release, and entries to try by hand untried at release (counted, not a target).
+- `review`, `collect.py` (prompt 032, zw#6): the data file and its JSON now say where the
+  context went and what the shell wrote, so the review needs no script of its own. Per
+  session and in total: Read results by file (calls, re-reads, whole reads with their size,
+  characters), the images in results by tool, the 10 biggest results (tool, command or file,
+  characters), and the writes from the shell to tracked files (`sed -i`, `perl -i`, `>`,
+  `>>`, `tee`, PowerShell cmdlets; tracked = in `git ls-files` today or touched by a commit of
+  the cycle). The comparison with the previous cycle adds tokens read per closed prompt
+  (a removed `docs/prompt/NNN-*.md` or `docs/<area>/prompt/NNN-*.md`) beside tokens per commit,
+  and the new counts; a measure the previous data file does not have shows `n/a`. Numbers to
+  watch in the next review of the project that opened the Issue: review scripts written by
+  hand to measure these things (5 → 0).
+- `next`, step 2 (D-048): when this session does not match the prompt's Execution field,
+  `next` no longer offers to work on it here. From a session at high effort or more it opens
+  the right one with `start_session` (model of the field, effort of the field, fresh context,
+  brief: run `next` with the number); otherwise, or without `start_session`, it says how to
+  open it by hand and stops.
+- `next`, step 1 (prompt 029, zw#2): the queues are already listed at the top of the skill, so
+  `next` no longer lists the queues with `ls` in any form (`ls docs/*/prompt` exits 2 when
+  there is no queue per area); and it skips `git fetch` and the comparison with the remote
+  when `git remote` is empty, without saying so. The text was made stricter after five trial
+  runs: two said "no remote" in the report and three listed the folders with `ls docs
+  docs/prompt`; now it names the forbidden forms and the words not to write.
+- `next`, new step 3 (prompt 031, zw#4): before marking a prompt in progress, `next` looks for
+  commits since the prompt's last commit that touch the files it names, and for decisions
+  added or changed since; if there are any it lists them and asks whether to update the
+  prompt first. With nothing found, or a prompt not committed yet, it says nothing. Marking
+  and starting are now steps 4 and 5. Number to watch in the next review of the project that
+  opened the Issue: user messages pointing out an out-of-date prompt (2 → 0).
+- `decide`, step 5 (prompt 030, zw#3): when a new decision confirms or replaces an older
+  entry, only the older entry's state line changes ("confirmed by…" / "replaced by…"), so it
+  no longer shows as proposed; a proposed entry that a more recent one already replaces or
+  confirms is not asked again, and a stale state line is corrected and reported. Number to
+  watch in the next review of the project that opened the Issue: decisions already taken asked
+  again at release (2 → 0).
+- `close`, step 1 (D-050): when the session changed code files, it runs `/code-review medium`
+  on the session's diff before proposing the commit, fixes what the review confirms, and the
+  hand over says what it found and fixed. `release`, step 2: its review is the last net, for
+  what the reviews of `close` did not cover.
+- `brief`: new section "A brief for a child session".
+- `brief`: after a new prompt for the queue, the file and its row in the table are named for
+  the commit.
+- `close`, hand over: stop the test instances started by the session; the rule for a child
+  session's commit.
+- `brief`, new section "A prompt for Sonnet" (D-047): when Execution names Sonnet, the prompt
+  gives the code points with their callers, the exact build and test commands, when to stop
+  and a "Done when" that can be checked in the session, and the state it starts from; every
+  code point it names is read in the session that writes it. The line hint for such a prompt
+  is about 60 instead of about 40 (also in `new-project`'s copy of the rules).
+
 ## 0.9.1
 
 `close` removes a closed prompt with `git rm -q -f`; the review data split errors by model and

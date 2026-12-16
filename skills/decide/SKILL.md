@@ -47,6 +47,13 @@ Write it where the project keeps such things (its docs index says where):
   proposed), choice and reason, and what it replaces, if anything;
 - the options not chosen in the ideas, as alternatives to that decision, with why they
   were not chosen;
-- the open item it answers leaves the open items.
+- the open item it answers leaves the open items;
+- when the new decision confirms or replaces an older entry, change only the state line of
+  the older one ("confirmed by *…* (date)" / "replaced by *…* (date)", in the project's
+  words), so that a search for proposed entries no longer finds it. The rest of the old entry
+  is not rewritten.
 
 A decided thing is never changed without asking: a new decision replaces it.
+
+A proposed entry that a more recent entry names as replaced or confirmed is not asked again.
+If its state line is still the old one, correct it as above and say so.

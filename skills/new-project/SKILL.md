@@ -146,7 +146,7 @@ an existing document.
 `docs/prompt/README.md` holds the queue table (prompt, state, after, in parallel with) and
 the prompt model. Copy the model from `${CLAUDE_SKILL_DIR}/../brief/SKILL.md`
 ("The model"), translated into the project's language, with the states in that language
-(draft, ready, in progress), and the rules: one prompt is one session, about 40 lines; who
+(draft, ready, in progress), and the rules: one prompt is one session, about 40 lines (about 60 when Execution names Sonnet); who
 starts a prompt marks it in progress, who closes it removes its file (it stays in git) and
 its row. Prompt files are named `NNN-name.md`. The fixed rules of the base are not written
 in the model.

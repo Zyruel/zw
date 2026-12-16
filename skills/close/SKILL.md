@@ -14,6 +14,12 @@ Claude commits; this skill is the order of the steps. Follow the project where i
   session changed. If code changed after the last check or review, run them again.
 - Note what passed, what failed, and what could not run (no device, no login, needs the
   user's eyes).
+- **Review of the code.** If the session changed code files (`.py`, `.sh`, `.ts`, `.cpp`,
+  `.gd` and the like; not skills, documents or configuration: the same test as `next`, step 2),
+  run `/code-review medium` on the session's diff, without `--fix`, before the commit is
+  proposed. If the user already ran one after the last change to the code, skip it and say so.
+  Fix what it confirms and run the checks again; what is not fixed goes to the hand over
+  with the reason. A new mechanism is not built here: it becomes a prompt.
 
 ## 2. Point by point
 
@@ -64,7 +70,15 @@ If the session came from a prompt of the queue:
 
 ## 6. Hand over
 
+- Stop the test instances this session started (a server, a program, a window), by their PID
+  or task id and no others: one left running can block the next build.
 - Commit only if the project's rules or the user say so; otherwise list the changed files
   and ask.
-- Tell the user in a few lines: what changed, the checks, what is left and where it is
-  written, the commit if any.
+- **A child session** (started by another session; see `brief`): if the user asked it for
+  work beyond its brief, it commits its own files by name, when the project's rules allow
+  it; otherwise it lists the files it leaves and says that the parent commits. If the brief
+  says the child archives itself, it does so only with the work committed and nothing
+  pending.
+- Tell the user in a few lines: what changed, the checks, what the code review found and
+  what was fixed (or that there was none, or that the user's own was used), what is left and
+  where it is written, the commit if any.

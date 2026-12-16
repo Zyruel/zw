@@ -26,7 +26,8 @@ Rules for the whole procedure:
 - **Evidence, not impressions:** every observation cites numbers, a session (8-character id) or
   a commit. What went well gets one line, without praise: it says what not to change.
 - **Every proposal names the number it should move** (errors of a category, tokens read per
-  commit, turns over 400k, inline Python): the next review checks it.
+  commit or per closed prompt, turns over 400k, inline Python, re-reads of a file, shell writes
+  to tracked files): the next review checks it.
 
 ## 1. The cycle
 
@@ -115,6 +116,14 @@ For each area answer with the evidence; an area with nothing to say gets "nothin
 - **Context and tokens:** tokens read from cache are the item that weighs. Which sessions cost
   most and why (long context, retries, subagents, screenshots, big tool results)? What would have
   shortened them? First-turn context, mean context and turns over 400k are the numbers to watch.
+  The data file's "Where the context went" section answers the why without a script of your
+  own: Read results by file (calls, re-reads, whole-file reads with their size), the images in
+  results (screenshots), the 10 biggest results, and per session. Tokens read per closed
+  prompt (a `git rm` of a queue prompt in the cycle) stand beside tokens per commit.
+- **Shell writes:** the data file's "Writes from the shell to tracked files" lists `sed -i`,
+  `perl -i`, redirections, `tee` and writing cmdlets on files the repository tracks, with the
+  inline Python that writes. Many on the same file are a candidate for a script or a rule; the
+  guard does not block them (D-049: measure first, then decide again).
 - **Base or project:** a lesson the user's other projects also show belongs in the base (the
   plugin or the user's `CLAUDE.md`), not only here: say so in the proposal.
 

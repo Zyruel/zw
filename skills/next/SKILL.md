@@ -23,11 +23,19 @@ written `NNN` or `area/NNN`; either finds it, in any queue.
 
 ## 1. Show the queue
 
-First bring the remote up to date: `git fetch -q`, then `git status -sb`. If the branch is
-behind its remote, say so before the queue and offer to pull: another session (in the cloud,
-in another worktree) may have closed prompts or changed the files of the one you are about to
-start. The session-start line is not enough: it compares with the last fetched copy of the
-remote, so it can say "in sync" when it is not.
+The queues and the header line of each prompt are already above (the line run when the skill
+loaded). Do not list them again with `ls`, in any form (`ls docs`, `ls docs/prompt`,
+`ls docs/*/prompt`, which exits with 2 when the project has no queue per area): the folders and
+file names are above, and a prompt's file is read only when you need more than its header line.
+
+Then run `git remote`. If it prints nothing, there is no remote: do not run `git fetch` or
+`git status -sb` for this, and write nothing about the remote in your answer (not "no remote",
+not "nothing to fetch"); the answer starts with the queue. If it prints a remote, bring it up
+to date: `git fetch -q`, then `git status -sb`. If the branch is behind its remote, say so
+before the queue and offer to pull: another session (in the cloud, in another worktree) may
+have closed prompts or changed the files of the one you are about to start. The session-start
+line is not enough: it compares with the last fetched copy of the remote, so it can say "in
+sync" when it is not.
 
 Read each queue's table and each prompt's header line (state, after, in parallel with,
 execution). A prompt that is closed has no file and no row in any queue: a dependency on it is
@@ -51,11 +59,30 @@ question, the recommended one first: the one that unblocks the most others).
 The header's execution field (`Execution: model, effort`, in the project's words) says which
 session runs the prompt. A prompt that changes code files is run by Sonnet at high effort, by
 a session other than the one that wrote it. This session is ${CLAUDE_EFFORT} effort, and you
-know your model. If they do not match the field, say so before marking it in progress, and
-say how to start the right session (the queue README says how; in the desktop app, model and
-effort are picked under the message box before the first message; from a terminal
-`claude --model sonnet --effort high`), then run this skill there with the number. Go on
-here only if the user says so. A field written `—` means any session.
+know your model. A field written `—` means any session. If this session does not match the
+field, the prompt is not marked in progress and not worked on here: the right session runs it.
+
+- **Open it yourself** when `start_session` is available (if it is only listed as a deferred
+  tool, load it first with ToolSearch `select:mcp__ccd_session__start_session`, alone in its
+  message), this session's effort is high or more (`high`, `xhigh`, `max`), and the model the
+  field names is yours or a cheaper one: `start_session` can lower the model, never raise the
+  effort or the model. Call it with `initiation` `user_asked` (the user named the prompt by
+  running this skill, so there is no card to answer), `context` `fresh`, `use_worktree`
+  `false` (the queue and the prompt file are in this folder), `model` the id of the model the
+  field names (read it in this session: the list of current model ids in the environment, or
+  the tool's description; never invent one), `effort` the field's effort, a `title` of the
+  form `Prompt NNN: <title>`, a `prompt` that says: run `/<this skill's plugin>:next <number>`
+  in this folder and work the prompt it opens, and a `background` (at least 80 characters)
+  with the project, the prompt file, why this session was opened and that the check of who
+  runs it was already done here. If its model or effort still do not match when it starts, it
+  says so and stops: it does not open a third session. Then say in one line which session you
+  opened (link it) and stop: marking the prompt in progress is the new session's step.
+- **Say how to open it** when `start_session` is not there, refuses, this session's effort is
+  below the field's, or the field names a higher model than yours: say so, and say how to
+  start the right session (the queue README says how; in the desktop app, model and effort
+  are picked under the message box before the first message; from a terminal
+  `claude --model sonnet --effort high`), then run this skill there with the number. Stop
+  there.
 
 A field that is **missing** (the project's prompt model has no such field, or the prompt is older
 than it) does not mean any session. Read the prompt's steps and the files they name:
@@ -66,7 +93,29 @@ than it) does not mean any session. Read the prompt's steps and the files they n
 - they change only documents or skills: any session;
 - you cannot tell: ask the user once, naming the files in doubt.
 
-## 3. Mark it in progress
+## 3. Is the prompt out of date?
+
+A prompt is written at one moment and run at another; the files and decisions it rests on may
+have changed in between. Only in the session that will work the prompt (step 2 did not stop),
+and only if the project is a git repository:
+
+1. The commit that last touched the prompt's file: `git log -1 --format=%H -- <prompt file>`.
+   No output means the prompt is not committed yet: skip this whole step, without saying so.
+2. The files the prompt names in "to read" and "to do" (the project's words for those
+   sections) that exist. Leave out prompt files and queue READMEs: they change at every close.
+   The commits since, on those files: `git log <commit>..HEAD --oneline -- <files>`.
+3. The project's register of decisions (the file its documents index names for decisions; if
+   there is none, skip this item): what changed since, `git diff <commit> HEAD --unified=0 --
+   <register>`, read for the entries added or changed (a hunk shows only the changed line: read
+   the lines above it in the file for the entry's number). The commits say when an entry
+   changed, not the date written inside it.
+
+If there is something, say it in a few lines (each commit with its subject, each decision by
+its number) and ask one question: update the prompt first (recommended) or run it as written.
+If the user says update, change the prompt file to match, tell them what you changed, and go
+on to step 4 with the updated prompt. If there is nothing, say nothing about this step.
+
+## 4. Mark it in progress
 
 - In the prompt's header line and in its row of its own queue's table, set the state to
   that queue's word for "in progress".
@@ -75,7 +124,7 @@ than it) does not mean any session. Read the prompt's steps and the files they n
   to know where the work is, and they cannot see uncommitted files in another worktree.
 - Do not commit for this alone, unless the project's rules say so.
 
-## 4. Start the work
+## 5. Start the work
 
 1. Read only what the prompt lists under "to read", then its steps.
 2. If the prompt lists choices for the user, ask them first (skill `decide`).

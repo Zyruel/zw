@@ -27,9 +27,11 @@ Standard library only: it must run wherever Python 3.9+ is installed.
 import argparse
 import collections
 import datetime as dt
+import heapq
 import json
 import os
 import pathlib
+import posixpath
 import re
 import statistics
 import subprocess
@@ -91,9 +93,14 @@ TOP = 25             # rows of the rankings
 SEQ_MIN, SEQ_MAX = 3, 5
 OVER = 400_000       # context beyond which a turn costs a lot
 BIG_RESULT = 20_000  # characters of a tool result that count as a big read
+TOP_RESULTS = 10     # biggest tool results kept for each session
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+# A prompt of the queue: docs/prompt/NNN-*.md or docs/<area>/prompt/NNN-*.md. A prompt is closed
+# when its file is removed (git rm).
+PROMPT_FILE = re.compile(r"^docs/(?:[^/]+/)?prompt/\d+-[^/]*\.md$")
 
 ROOT = None          # repository root (main working tree)
+TRACKED = {}         # lower-case path of a tracked file -> path, from git ls-files (today's tree)
 PRIVATE = None       # regular expression of the private words
 HOME = None
 
@@ -144,6 +151,11 @@ def rel_path(p):
 
 def mega(n):
     return "%.1f M" % (n / 1e6) if n >= 1e6 else "%dk" % (n // 1000)
+
+
+def chars(n):
+    """A number of characters: as it is under 1000, else in k or M."""
+    return str(n) if n < 1000 else mega(n)
 
 
 def local(w):
@@ -349,6 +361,154 @@ def reads(piece):
     return not (w[0].lower() == "sort" and any(a == "-o" or a.startswith(("-o", "--output")) for a in w[1:]))
 
 
+# ------------------------------------------- writes from the shell to tracked files
+#
+# A shell command that rewrites a file of the repository, instead of an Edit or a Write: sed -i,
+# perl -i, a redirection (> and >>), tee, a PowerShell cmdlet. Tracked = listed by `git ls-files`
+# today, or touched by a commit of the cycle: a file created and deleted without a commit is not
+# seen, and neither is a file inside a worktree (an approximation; the report says it).
+REDIRECT = re.compile(r"(?<![=\-<>])>>?(?!&)\s*(\"[^\"]+\"|'[^']+'|[^\s\"'<>|;&]+)")
+CMDLETS = {"set-content", "add-content", "out-file"}
+HEREDOC = re.compile(r"<<-?\s*['\"]?([A-Za-z_]\w*)['\"]?")   # not <<< and not 1<<2
+TOKENS = re.compile(r"\"[^\"]*\"|'[^']*'|\S+")
+
+
+def shell_pieces(cmd, carry=True):
+    """The pieces of a compound command, cut at &&, ||, ;, | and a new line when they are not inside
+    quotes (a quote stays open across lines, so a message on several lines is one piece), without
+    the text of here-documents and without comments. If a quote is still open at the end (a stray
+    apostrophe, a PowerShell escaped quote), the command is read again with the quotes starting
+    again at every line, so the damage stops at one line."""
+    out, tag, cur, q = [], None, [], None
+    for line in without_cd(cmd).split("\n"):
+        if tag:   # inside a here-document or a PowerShell here-string: text, not commands
+            ended = line.startswith(tag) if tag[0] in "'\"" else line.strip() == tag
+            tag = None if ended else tag
+            continue
+        i = 0
+        while i < len(line):
+            ch = line[i]
+            if q:
+                q = None if ch == q else q
+                cur.append(ch)
+            elif ch == "@" and line[i + 1:i + 2] in ("'", '"') and not line[i + 2:].strip():
+                tag = line[i + 1] + "@"   # a PowerShell here-string: its text may hold any quote
+                cur.append(ch)
+                break
+            elif ch in "'\"":
+                q = ch
+                cur.append(ch)
+            elif ch == "#" and (i == 0 or line[i - 1].isspace()):
+                break   # a comment: the rest of the line
+            elif ch == "<" and (i == 0 or line[i - 1] != "<") and not line.startswith("<<<", i) \
+                    and HEREDOC.match(line, i) and line[:i].count("((") <= line[:i].count("))"):
+                tag = HEREDOC.match(line, i).group(1)   # a here-document starts here, outside quotes
+                cur.append(ch)   # (not inside $(( )) or (( )): there << is a shift
+            elif ch in ";|" or line.startswith("&&", i):
+                out.append("".join(cur))
+                cur = []
+                i += line.startswith("&&", i)   # the second "&"; "||" gives an empty piece, dropped
+            else:
+                cur.append(ch)
+            i += 1
+        if q and carry:
+            cur.append("\n")   # the quote goes on in the next line
+        else:
+            q = None
+            out.append("".join(cur))
+            cur = []
+    if q:
+        return shell_pieces(cmd, False)
+    out.append("".join(cur))
+    return [x.strip().lstrip("&").strip() for x in out if x.strip()]
+
+
+def mask_quotes(s):
+    """The same text with the characters inside quotes replaced by NUL (the quotes stay): a `>`
+    inside a message is not a redirection."""
+    out, q = [], None
+    for ch in s:
+        if q:
+            out.append(ch if ch == q else "\0")
+            q = None if ch == q else q
+        else:
+            out.append(ch)
+            q = ch if ch in "'\"" else None
+    return "".join(out)
+
+
+def tracked_path(tok, base):
+    """The tracked file a word of a command names (relative to the folder `base`), else None."""
+    t = tok.strip().strip("'\"").rstrip(";)").replace("\\", "/")
+    if not t or t.startswith(("-", "$", "~")):
+        return None
+    t = re.sub(r"^/([A-Za-z])/", r"\1:/", t)     # Git Bash: /c/Users -> c:/Users
+    if not re.match(r"^([A-Za-z]:)?/", t):
+        t = posixpath.join(base or ROOT.as_posix(), t)
+    t = posixpath.normpath(t)
+    root = ROOT.as_posix()
+    if t.lower().startswith(root.lower() + "/"):
+        t = t[len(root) + 1:]
+    elif re.match(r"^([A-Za-z]:)?/", t):
+        return None
+    return TRACKED.get(t.lower())
+
+
+def join_dir(base, d):
+    """The folder `d` names, from the folder `base` (a cd)."""
+    d = d.strip("'\"").replace("\\", "/")
+    d = re.sub(r"^/([A-Za-z])/", r"\1:/", d)
+    return d if re.match(r"^([A-Za-z]:)?/", d) else posixpath.join(base or ROOT.as_posix(), d)
+
+
+def shell_writes(cmd, cwd):
+    """[(kind, tracked file)] written by a shell command: sed -i, perl -i, > and >>, tee, a
+    PowerShell cmdlet."""
+    base = (cwd or "").replace("\\", "/")
+    m = CD.match(cmd.strip())
+    if m:   # "cd folder && sed -i ...": the folder, as the command sees it
+        base = join_dir(base, m.group(2))
+    found = []
+    for piece in shell_pieces(cmd):
+        w = TOKENS.findall(re.sub(r"^(\w+=\S+\s+)+", "", piece))
+        if not w:
+            continue
+        prog = re.sub(r"^.*[\\/]", "", w[0].strip("'\"")).lower()
+        prog = re.sub(r"\.exe$", "", prog)
+        args = w[1:]
+        if prog in ("cd", "set-location", "pushd") and args:   # a later cd: the next pieces run there
+            base = join_dir(base, args[0])
+            continue
+        kind = None
+        if prog == "sed" and any(re.match(r"^-[bnErsuz]*i", a) or a.startswith("--in-place") for a in args):
+            kind = "sed -i"
+        elif prog == "perl" and any(re.match(r"^-[aclnpstuwW0-9]*i", a) for a in args):
+            kind = "perl -i"
+        elif prog == "tee":
+            kind = "tee"
+        elif prog in CMDLETS:
+            kind = "PowerShell " + prog
+        if kind:
+            found += [(kind, f) for f in (tracked_path(a, base) for a in args) if f]
+        for r in REDIRECT.finditer(mask_quotes(piece)):
+            f = tracked_path(piece[r.start(1):r.end(1)], base)
+            if f:
+                found.append(("redirect", f))
+    return found
+
+
+def target_of(name, cmd, inp):
+    """What a tool call was about, to say what a big result was: the command, the file, the pattern."""
+    if cmd:
+        return short(without_cd(cmd), 80)
+    if inp.get("file_path"):
+        return rel_path(inp["file_path"])
+    for k in ("pattern", "url", "query", "description", "skill", "subagent_type"):
+        if inp.get(k):
+            return short(str(inp[k]), 80)
+    return ""
+
+
 # ------------------------------------------------------------------- the transcripts
 
 def transcripts_base(arg):
@@ -418,6 +578,16 @@ class Session:
         self.versions = set()
         self.compactions = 0
         self.big_results = 0
+        # Where the context went: Read results by file (calls, characters), the reads without
+        # offset and limit, images, the biggest results, writes from the shell to tracked files.
+        self.read_n = collections.Counter()
+        self.read_chars = collections.Counter()
+        self.whole_n = collections.Counter()
+        self.whole_chars = collections.Counter()      # size of the biggest whole read of the file
+        self.images = collections.Counter()           # by tool
+        self.image_chars = 0                          # base64 characters of the images
+        self.top = []                                 # (characters, tool, target)
+        self.shell_writes = collections.Counter()     # (file, kind) -> times
         # Tokens: every answer has its usage, written on several lines with the same id: it
         # counts once.
         self.tok = collections.Counter()
@@ -427,6 +597,18 @@ class Session:
         self.sub = 0
         self.sub_tools = 0
         self.sub_errors = 0
+
+    @property
+    def reads(self):
+        return sum(self.read_n.values())
+
+    @property
+    def rereads(self):
+        return self.reads - len(self.read_n)
+
+    @property
+    def whole_reads(self):
+        return sum(self.whole_n.values())
 
     @property
     def peak(self):
@@ -462,8 +644,34 @@ def human_message(o):
     return t or None
 
 
+def measure_result(s, b, name, cmd, inp, cwd, size):
+    """Where the context went, from one tool result `b` of `size` characters: images, Read by
+    file, the biggest results, writes from the shell to tracked files."""
+    blocks = [x for x in (b.get("content") if isinstance(b.get("content"), list) else [])
+              if isinstance(x, dict) and x.get("type") == "image"]
+    if blocks:
+        s.images[name] += len(blocks)
+        s.image_chars += sum(len((x.get("source") or {}).get("data") or "") for x in blocks)
+    if b.get("is_error"):
+        return
+    if size:
+        s.top.append((size, name, target_of(name, cmd, inp)))
+        if len(s.top) > 4 * TOP_RESULTS:
+            s.top = heapq.nlargest(TOP_RESULTS, s.top)
+    if name == "Read" and inp.get("file_path") and not blocks:
+        p = rel_path(inp["file_path"])
+        s.read_n[p] += 1
+        s.read_chars[p] += size
+        if not inp.get("offset") and not inp.get("limit"):   # the whole file
+            s.whole_n[p] += 1
+            s.whole_chars[p] = max(s.whole_chars[p], size)
+    elif cmd:
+        for kind, f in shell_writes(cmd, cwd):
+            s.shell_writes[(f, kind)] += 1
+
+
 def examine(path, s, lo, hi, rules, cats, build, sub=False):
-    uses = {}           # tool_use_id -> (name, command, model / effort of the turn)
+    uses = {}           # tool_use_id -> (name, command, model / effort of the turn, input, folder)
     inside = False
     for o in records(path):
         t = o.get("type")
@@ -534,7 +742,7 @@ def examine(path, s, lo, hi, rules, cats, build, sub=False):
                     continue
                 s.tools[name] += 1
                 cmd = inp.get("command") if name in ("Bash", "PowerShell") else None
-                uses[b.get("id")] = (name, cmd, run)
+                uses[b.get("id")] = (name, cmd, run, inp, o.get("cwd"))
                 s.by_run[run or "?"]["calls"] += 1
                 if name == "Skill":
                     s.skills[inp.get("skill", "?")] += 1
@@ -553,7 +761,8 @@ def examine(path, s, lo, hi, rules, cats, build, sub=False):
                     s.sub_errors += bool(b.get("is_error"))
                     continue
                 s.big_results += len(text) > BIG_RESULT
-                name, cmd, run = uses.get(b.get("tool_use_id"), ("?", None, None))
+                name, cmd, run, inp, cwd = uses.get(b.get("tool_use_id"), ("?", None, None, {}, None))
+                measure_result(s, b, name, cmd, inp, cwd, len(text))
                 if build and cmd and build[0].search(cmd):
                     s.build["runs"] += 1
                     if b.get("is_error"):
@@ -661,12 +870,12 @@ def cycle(a, previous):
 def history(c):
     if c["rev"]:
         rng = c["rev"]
-        log = git("log", "--reverse", "--no-merges", "--format=@@%h\t%cI\t%s", "--name-only", rng)
+        log = git("-c", "core.quotepath=false", "log", "--reverse", "--no-merges", "--format=@@%h\t%cI\t%s", "--name-only", rng)
         stat = git("diff", "--shortstat", rng)
     else:
         rng = "commits from %s to %s" % (local(c["lo"]), local(c["hi"]))
         args = ["--since=" + c["lo"].isoformat(), "--until=" + c["hi"].isoformat(), "HEAD"]
-        log = git("log", "--reverse", "--no-merges", "--format=@@%h\t%cI\t%s", "--name-only", *args)
+        log = git("-c", "core.quotepath=false", "log", "--reverse", "--no-merges", "--format=@@%h\t%cI\t%s", "--name-only", *args)
         first = git("rev-list", "-1", "--before=" + c["lo"].isoformat(), "HEAD") or EMPTY_TREE
         last = git("rev-list", "-1", "--until=" + c["hi"].isoformat(), "HEAD")
         stat = git("diff", "--shortstat", first, last) if last else ""
@@ -681,9 +890,20 @@ def history(c):
     return rng, commits, files, stat
 
 
+def closed_prompts(c):
+    """The prompts of the queue closed in the cycle: files docs/prompt/NNN-*.md (or of an area)
+    removed by a commit."""
+    if c["rev"]:
+        args = [c["rev"]]
+    else:
+        args = ["--since=" + c["lo"].isoformat(), "--until=" + c["hi"].isoformat(), "HEAD"]
+    log = git("-c", "core.quotepath=false", "log", "--no-merges", "--diff-filter=D", "--name-only", "--format=", *args)
+    return sorted({x.strip() for x in log.splitlines() if PROMPT_FILE.match(x.strip())})
+
+
 # --------------------------------------------------------------------------- totals
 
-def totals(c, ss, commits, mem):
+def totals(c, ss, commits, mem, closed):
     tk, stk, errs, skills, agents = (collections.Counter() for _ in range(5))
     contexts, peaks, firsts = [], [], []
     for s in ss:
@@ -710,6 +930,36 @@ def totals(c, ss, commits, mem):
     by_run = {k: dict(v, errors_per_100_calls=round(100 * v["errors"] / v["calls"], 2) if v["calls"] else 0)
               for k, v in sorted(runs.items(), key=lambda kv: -kv[1]["calls"])}
     no_cost = [s.sid[:8] for s in ss if s.cost is None]
+    # Per file, over all the sessions: Read calls, re-reads (calls after the first in a session),
+    # whole reads, characters.
+    fr = {}
+    for s in ss:
+        for f, n in s.read_n.items():
+            d = fr.setdefault(f, {"reads": 0, "rereads": 0, "whole": 0, "chars": 0, "whole_chars": 0, "sessions": 0})
+            d["reads"] += n
+            d["rereads"] += n - 1
+            d["whole"] += s.whole_n[f]
+            d["chars"] += s.read_chars[f]
+            d["whole_chars"] = max(d["whole_chars"], s.whole_chars[f])
+            d["sessions"] += 1
+    top_files = [dict(file=clean(f), **d) for f, d in sorted(fr.items(), key=lambda kv: -kv[1]["chars"])[:TOP]]
+    whole = sorted(((n, s.sid[:8], f, s.whole_n[f]) for s in ss for f, n in s.whole_chars.items()), reverse=True)
+    top_results = sorted(((n, s.sid[:8], tool, tg) for s in ss for n, tool, tg in s.top), reverse=True)[:TOP_RESULTS]
+    sw = collections.defaultdict(lambda: {"times": 0, "kinds": collections.Counter(), "sessions": set()})
+    for s in ss:
+        for (f, kind), n in s.shell_writes.items():
+            sw[f]["times"] += n
+            sw[f]["kinds"][kind] += n
+            sw[f]["sessions"].add(s.sid[:8])
+    shell_files = [{"file": clean(f), "times": d["times"], "kinds": dict(d["kinds"]), "sessions": sorted(d["sessions"])}
+                   for f, d in sorted(sw.items(), key=lambda kv: -kv[1]["times"])]
+    images = collections.Counter()
+    for s in ss:
+        images.update(s.images)
+    per_session = [{"id": s.sid[:8], "read_calls": s.reads, "files_read": len(s.read_n),
+                    "rereads": s.rereads, "whole_reads": s.whole_reads,
+                    "read_chars": sum(s.read_chars.values()), "images": sum(s.images.values()),
+                    "shell_writes": sum(s.shell_writes.values())} for s in ss]
     return {
         "cycle": {"name": c["name"], "label": c["label"], "since": c["lo"].isoformat(), "until": c["hi"].isoformat()},
         "collected": dt.datetime.now(dt.timezone.utc).isoformat(),
@@ -734,6 +984,21 @@ def totals(c, ss, commits, mem):
         "inline_python": sum(s.inline_py for s in ss),
         "inline_python_writes": sum(s.inline_py_writes for s in ss),
         "big_results": sum(s.big_results for s in ss),
+        "read_calls": sum(s.reads for s in ss),
+        "files_read": len(fr),
+        "rereads": sum(s.rereads for s in ss),
+        "read_chars": sum(sum(s.read_chars.values()) for s in ss),
+        "whole_reads": sum(s.whole_reads for s in ss),
+        "whole_read_chars": sum(sum(s.whole_chars.values()) for s in ss),
+        "images": sum(images.values()),
+        "image_chars": sum(s.image_chars for s in ss),
+        "images_by_tool": dict(images.most_common()),
+        "shell_writes": sum(d["times"] for d in shell_files),
+        "shell_write_files": shell_files,
+        "top_read_files": top_files,
+        "whole_reads_biggest": [{"session": sid, "file": clean(f), "chars": n, "times": k} for n, sid, f, k in whole[:TOP]],
+        "top_results": [{"session": sid, "tool": tool, "target": clean(tg), "chars": n} for n, sid, tool, tg in top_results],
+        "per_session_reads": per_session,
         "tokens": dict(tk),
         "sub_tokens": dict(stk),
         "context_mean": sum(contexts) // len(contexts) if contexts else 0,
@@ -749,6 +1014,8 @@ def totals(c, ss, commits, mem):
         "by_model_effort": by_run,
         "commits": len(commits),
         "read_per_commit": tk["read"] // len(commits) if commits else 0,
+        "closed_prompts": len(closed),
+        "read_per_prompt": tk["read"] // len(closed) if closed else 0,
         "memory": mem,
         "error_categories": dict(errs.most_common()),
         "skills": dict(skills.most_common()),
@@ -763,7 +1030,11 @@ COMPARE = [
     ("inline Python", "inline_python"), ("compactions", "compactions"), ("big tool results", "big_results"),
     ("tokens read", ("tokens", "read")), ("tokens out", ("tokens", "output")),
     ("subagent tokens read", ("sub_tokens", "read")), ("commits", "commits"),
-    ("tokens read per commit", "read_per_commit"), ("mean context", "context_mean"),
+    ("tokens read per commit", "read_per_commit"), ("closed prompts", "closed_prompts"),
+    ("tokens read per closed prompt", "read_per_prompt"),
+    ("Read calls", "read_calls"), ("re-reads of a file", "rereads"), ("whole-file reads", "whole_reads"),
+    ("characters read by Read", "read_chars"), ("images in results", "images"),
+    ("shell writes to tracked files", "shell_writes"), ("mean context", "context_mean"),
     ("first-turn context (median)", "context_first_median"), ("peak (max)", "peak_max"),
     ("turns over %dk" % (OVER // 1000), "turns_over"), ("tokens over %dk, %%" % (OVER // 1000), "tokens_over_pct"),
     ("memory bytes", ("memory", "bytes")),
@@ -774,6 +1045,12 @@ def pick(d, k):
     if isinstance(k, tuple):
         return (d.get(k[0]) or {}).get(k[1], 0)
     return d.get(k, 0)
+
+
+def has(d, k):
+    if isinstance(k, tuple):
+        return k[0] in d   # the section is there; a count of zero may be missing from it
+    return k in d
 
 
 def fmt(n):
@@ -827,6 +1104,10 @@ def write(c, ss, tot, prev, commits, files, rng, stat, config):
       % (tot["hook_blocks"], tot["permission_denied"], tot["interruptions"], tot["compactions"]))
     a("- Inline Python: %d commands (%d of them write files); tool results over %dk characters: %d"
       % (tot["inline_python"], tot["inline_python_writes"], BIG_RESULT // 1000, tot["big_results"]))
+    a("- Read: %d calls on %d files, %d of them re-reads of a file already read in the session; %d whole-file "
+      "reads (no offset or limit); %s characters; images in results: %d; shell writes to tracked files: %d"
+      % (tot["read_calls"], tot["files_read"], tot["rereads"], tot["whole_reads"], chars(tot["read_chars"]),
+         tot["images"], tot["shell_writes"]))
     a("- Tokens: %s read from cache, %s written, %s out, in %d turns (subagents: %s read, %s out, %d turns)"
       % (mega(tk["read"]), mega(tk["written"]), mega(tk["output"]), tk["turns"], mega(stk["read"]),
          mega(stk["output"]), stk["turns"]))
@@ -846,7 +1127,9 @@ def write(c, ss, tot, prev, commits, files, rng, stat, config):
         a("- Cost: not recorded in the transcripts (compare tokens)")
     m = tot["memory"]
     a("- Claude Code memory of the project: %d files, %s bytes, MEMORY.md %d lines" % (m["files"], m["bytes"], m["index_lines"]))
-    a("- Git (%s): %d commits; %s; %s tokens read per commit" % (rng, len(commits), stat or "no difference", mega(tot["read_per_commit"])))
+    a("- Git (%s): %d commits; %s; %s tokens read per commit; %d prompts closed, %s tokens read per closed prompt"
+      % (rng, len(commits), stat or "no difference", mega(tot["read_per_commit"]), tot["closed_prompts"],
+         mega(tot["read_per_prompt"]) if tot["closed_prompts"] else "-"))
     a("")
     if tot.get("by_model_effort"):
         a("By model and effort of the turn that made the call (`effort` of the `assistant` record; "
@@ -865,6 +1148,9 @@ def write(c, ss, tot, prev, commits, files, rng, stat, config):
         rows = []
         for label, k in COMPARE:
             p, n = pick(prev, k), pick(tot, k)
+            if not has(prev, k):    # a measure the previous cycle's data file did not have yet
+                rows.append([label, "n/a", fmt(n), "-"])
+                continue
             rows.append([label, fmt(p), fmt(n), ("%+.0f%%" % (100.0 * (n - p) / p)) if p else "-"])
         L += table(["measure", prev["cycle"]["name"], c["name"], "change"], rows)
         a("")
@@ -988,6 +1274,58 @@ def write(c, ss, tot, prev, commits, files, rng, stat, config):
     a("")
     L += table(["session", "inline", "writing files"],
                [[s.sid[:8], s.inline_py, s.inline_py_writes] for s in ss if s.inline_py]) if tot["inline_python"] else ["none"]
+    a("")
+
+    a("## Where the context went")
+    a("")
+    a("Characters of the results, from the transcripts (about 4 characters a token). Read results include "
+      "the line numbers Read adds. A re-read is a Read of a file already read in the same session; a "
+      "whole-file read has no `offset` and no `limit`. Results that are errors and everything the "
+      "subagents did are left out (their tokens are counted apart).")
+    a("")
+    rows = [[p["id"], p["read_calls"], p["files_read"], p["rereads"], p["whole_reads"], chars(p["read_chars"]),
+             p["images"], p["shell_writes"]] for p in tot["per_session_reads"]
+            if p["read_calls"] or p["images"] or p["shell_writes"]]
+    L += table(["session", "Read calls", "files", "re-reads", "whole-file", "characters", "images", "shell writes"],
+               rows) if rows else ["none"]
+    a("")
+    a("Files read the most (characters over all the sessions):")
+    a("")
+    L += table(["file", "calls", "re-reads", "whole-file", "characters", "sessions"],
+               [[f["file"], f["reads"], f["rereads"], f["whole"], chars(f["chars"]), f["sessions"]]
+                for f in tot["top_read_files"]]) if tot["top_read_files"] else ["none"]
+    a("")
+    a("Files read whole, the biggest (size of the biggest whole read, times read whole in the session):")
+    a("")
+    L += table(["session", "file", "characters", "times"],
+               [[w["session"], w["file"], chars(w["chars"]), w["times"]]
+                for w in tot["whole_reads_biggest"]]) if tot["whole_reads_biggest"] else ["none"]
+    a("")
+    a("The %d biggest tool results of the cycle:" % TOP_RESULTS)
+    a("")
+    L += table(["session", "tool", "command or file", "characters"],
+               [[r["session"], r["tool"], "`%s`" % r["target"].replace("`", "'"), chars(r["chars"])]
+                for r in tot["top_results"]]) if tot["top_results"] else ["none"]
+    a("")
+    if tot["images"]:
+        a("Images in results (screenshots, images read): %d, %s base64 characters. By tool: %s"
+          % (tot["images"], chars(tot["image_chars"]), ", ".join("`%s` %d" % kv for kv in tot["images_by_tool"].items())))
+    else:
+        a("Images in results: none")
+    a("")
+
+    a("## Writes from the shell to tracked files")
+    a("")
+    a("`sed -i`, `perl -i`, redirections (`>`, `>>`), `tee` and the PowerShell cmdlets that write, on a "
+      "file the repository tracks, instead of Edit or Write (inline Python that writes is counted above). "
+      "Tracked = listed by `git ls-files` today or touched by a commit of the cycle: an approximation (a file "
+      "created and deleted without a commit is not seen, nor is a file in a worktree). A command is counted "
+      "when it did not return an error.")
+    a("")
+    L += table(["file", "times", "by kind", "sessions"],
+               [[f["file"], f["times"], ", ".join("%s %d" % kv for kv in f["kinds"].items()),
+                 "%d: %s" % (len(f["sessions"]), ", ".join(f["sessions"]))]
+                for f in tot["shell_write_files"][:TOP]]) if tot["shell_write_files"] else ["none"]
     a("")
 
     if config.get("build"):
@@ -1123,9 +1461,13 @@ def main():
     if not a.compare:
         previous = find_previous(out, c["name"], c["hi"])
     folders = transcript_folders(base)
-    ss = sessions(folders, c["lo"], c["hi"], permission_rules(), cats, build)
     rng, commits, files, stat = history(c)
-    tot = totals(c, ss, commits, memory_size(folders))
+    # Tracked: in the tree today, or touched by a commit of the cycle (a prompt of the queue is
+    # edited while it runs and removed when it closes: it is not in the tree any more).
+    TRACKED.update({f.lower(): f for f in git("-c", "core.quotepath=false", "ls-files").splitlines()})
+    TRACKED.update({f.lower(): f for f in files})
+    ss = sessions(folders, c["lo"], c["hi"], permission_rules(), cats, build)
+    tot = totals(c, ss, commits, memory_size(folders), closed_prompts(c))
     tot["transcript_folders"] = len(folders)
 
     out.mkdir(parents=True, exist_ok=True)
