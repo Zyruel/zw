@@ -1,6 +1,7 @@
 ---
 name: close
 description: Close a work session - run the project's checks, compare point by point what was asked with what is done and what is not verified, update the documents the session touched, close the prompt it came from, and a two-line retrospective. Use when the work of the session is finished, or when the user says to wrap up or close.
+allowed-tools: Bash(python -I -X utf8 ${CLAUDE_SKILL_DIR}/../next/coda.py *)
 ---
 
 # Closing a session
@@ -17,9 +18,28 @@ Claude commits; this skill is the order of the steps. Follow the project where i
 - **Review of the code.** If the session changed code files (`.py`, `.sh`, `.ts`, `.cpp`,
   `.gd` and the like; not skills, documents or configuration: the same test as `next`, step 2),
   run `/code-review medium` on the session's diff, without `--fix`, before the commit is
-  proposed. If the user already ran one after the last change to the code, skip it and say so.
-  Fix what it confirms and run the checks again; what is not fixed goes to the hand over
-  with the reason. A new mechanism is not built here: it becomes a prompt.
+  proposed. A new file git does not track yet is not in that diff: before the review, mark
+  each new file of the session with `git add -N <file>` (its name goes in the index, not its
+  content), so the review reads it. If the user already ran one after the last change to the
+  code, skip it and say so.
+  Fix what it confirms and run the checks again. Every finding ends in one of three places:
+  fixed; shown wrong, with the line of code or the check that shows it; or written, before the
+  commit, in the project's open items (the file its docs index names for them): the file, the
+  failure scenario, and why it is not fixed. A finding that is minor (a nit) or that the
+  review did not verify is written too, unless it is fixed or shown wrong: leaving it only in
+  the hand over is not one of the three. Wrong means its failure scenario cannot happen; code
+  that was there before, or the same line elsewhere in the project, does not make it wrong.
+  If the project has no such
+  file, say so and propose where. The hand over says where each one is written, without
+  repeating it. A new mechanism is not built here: it becomes a prompt.
+- **Second review, after a fix.** If a fix changed code, review each corrected function
+  again in full, not only the fixed line, asking whether the same kind of problem is still
+  in it: for a path, every form of it; for an input, every caller. `/code-review` cannot do
+  this: a path target reviews only that path's diff, and outside `ultra` it takes no question
+  ([code-review-local](https://code.claude.com/docs/en/code-review-local); the skill's own
+  instructions read the diff). So read the functions yourself, then run `/code-review medium`
+  again on the session's diff, which now holds the fix. Once only: what it finds is fixed and
+  said, with no third review; what is not fixed is written as above.
 
 ## 2. Point by point
 
@@ -29,7 +49,10 @@ point, one line:
 - **done**, with the evidence (file, test, command output);
 - **not done**, and where it is now written (an open item, an idea, a prompt);
 - **not verified**, and what would verify it. A thing only the user can check goes on the
-  project's "to try by hand" list, if it has one.
+  project's "to try by hand" list, if it has one, in the form `verify`, step 4, gives.
+
+Each finding of the code review (step 1) has its line too: **fixed**, with the file;
+**wrong**, with what shows it; or **written in** the file of the open items.
 
 Never mark a point done on an impression. Anything the session did beyond the request is
 named too, so the user can see it.
@@ -51,10 +74,13 @@ named too, so the user can see it.
 
 If the session came from a prompt of the queue:
 
-- **every "done when" is met:** remove the prompt file with `git rm -q -f <file>` (`-f`
-  because marking it in progress modified it; it stays in git history) and its row in the
-  table of its own queue (`docs/prompt/` or `docs/<area>/prompt/`). Prompts that waited only
-  on it can now start: look for them in every queue (`After: NNN` or `area/NNN`) and say which.
+- **every "done when" is met:** remove the prompt file and its row in the table of its own
+  queue (`docs/prompt/` or `docs/<area>/prompt/`) with the script, not by hand:
+  `python -I -X utf8 ${CLAUDE_SKILL_DIR}/../next/coda.py close <queue folder> <number>`. It
+  does `git rm -q -f` on the file (`-f` because marking it in progress modified it; it stays in
+  git history), takes out the row, and prints the prompts of that queue that waited only on
+  it and can now start. Say them; then look in the other queues for `area/NNN` (After:) and
+  say those too.
 - **something is missing:** do not close it without the user's yes. Propose either keeping
   it in progress, or setting it back to ready with its steps rewritten to what is left.
 - **parallel work:** if a prompt listed as "in parallel with" this one ran on another branch
@@ -62,6 +88,9 @@ If the session came from a prompt of the queue:
   propose a step that merges them and runs the checks. Merge only on the user's yes.
 
 ## 5. Retrospective (two lines)
+
+It is not skipped when Claude started `close` itself at the end of a prompt. With nothing to
+propose, one line says so.
 
 - A step done by hand twice in this session, or a script written on the fly: propose a tool
   or a skill, and write it down as an open item or a prompt.
@@ -80,5 +109,19 @@ If the session came from a prompt of the queue:
   says the child archives itself, it does so only with the work committed and nothing
   pending.
 - Tell the user in a few lines: what changed, the checks, what the code review found and
-  what was fixed (or that there was none, or that the user's own was used), what is left and
+  what was fixed (or that there was none, or that the user's own was used), the second review
+  and what it found (or that no fix needed one), what is left and
   where it is written, the commit if any.
+- **Three fixed headings.** The message has them, in the user's language: *Point by point*
+  (step 2), *Not verified* (the points not verified, with what would verify them),
+  *Retrospective* (step 5). A part with nothing to say keeps its heading and one line that
+  says so. This holds also when Claude started `close` itself at the end of a prompt. Before
+  ending the message, check that the three headings are in it; add the one that is missing.
+- **A new subject, a new session.** If the session closed a prompt and its work is committed,
+  the message ends with one line: a request on another subject goes to a new session, which
+  starts from far less context than this one rereads at each turn. "Closed a prompt" stands for
+  "long": Claude cannot see how much context it uses, since the context usage goes to the
+  status line script and to the user's `/context`, not to the model
+  ([statusline](https://code.claude.com/docs/en/statusline),
+  [context-window](https://code.claude.com/docs/en/context-window)). If the user then asks for
+  something on another subject here, say it once and offer a new session (`brief`).

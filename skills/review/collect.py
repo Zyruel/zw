@@ -288,7 +288,8 @@ READ_ONLY = {"grep", "rg", "sed", "awk", "cat", "head", "tail", "ls", "file", "w
              "printf", "cut", "sort", "uniq", "diff", "cmp", "stat", "test", "[", "true", "sleep", "cd",
              "get-content", "select-string", "get-childitem", "write-output", "write-host"}
 CD = re.compile(r"^\s*(cd|set-location)\s+(\"[^\"]*\"|'[^']*'|\S+)\s*(&&|;)\s*", re.I)
-INLINE_PY = re.compile(r"\b(python[0-9.]*|py)(\.exe)?\s+(-\S+\s+)*(-c\b|-\s*<<|<<|-\s*$)", re.I | re.M)
+# -X and -W take a value (`python -I -X utf8 - <<EOF` is the form the base prescribes).
+INLINE_PY = re.compile(r"\b(python[0-9.]*|py)(\.exe)?\s+(?:-[XW]\s+\S+\s+|-\S+\s+)*(-c\b|-\s*<<|<<|-\s*$)", re.I | re.M)
 PY_WRITES = re.compile(r"\.write\(|write_text|write_bytes|open\([^)]*['\"][wa]b?['\"]|shutil\.(copy|move)|os\.remove|unlink\(")
 
 
@@ -820,10 +821,20 @@ def memory_size(folders):
 # ---------------------------------------------------------------------------- git
 
 def resolve_tag(v):
-    for t in (v, "v" + v.lstrip("v"), v.lstrip("v")):
+    """The tag of a version: the name as given, with or without a `v`, or a tag that has a prefix
+    in front (the name of the app: `z-f-v1.0.0`). Several prefixed tags end with the version:
+    stop with the list, the user gives the full tag."""
+    bare = v.lstrip("v")
+    if not bare:
+        return None
+    for t in (v, "v" + bare, bare):
         if git("rev-parse", "-q", "--verify", "refs/tags/" + t):
             return t
-    return None
+    found = [t for t in git("tag", "--list").split()
+             if any(t.endswith(sep + x) for sep in "-_/" for x in ("v" + bare, bare))]
+    if len(found) > 1:
+        sys.exit("several tags end with %s: %s; give the full tag" % (v, ", ".join(sorted(found))))
+    return found[0] if found else None
 
 
 def tag_date(t):
@@ -840,7 +851,10 @@ def cycle(a, previous):
         hi = parse_date(a.until) if a.until else now
         name = a.version or lo.astimezone().strftime("%Y-%m-%d")
         return dict(name=name, lo=lo, hi=hi, rev=None, label="from %s" % a.since)
-    tags = git("tag", "--sort=-v:refname").split()
+    # By tag date, newest first, not by name: the name can change between two versions
+    # (`z-f-v1.0` then `v1.1`) and the order by name puts them the wrong way round. The name
+    # decides only a tie (two tags made in the same second).
+    tags = git("tag", "--sort=-v:refname", "--sort=-creatordate").split()
     if not a.version and not tags:
         if previous:
             lo = when(previous["cycle"]["until"])
@@ -863,7 +877,16 @@ def cycle(a, previous):
     end = vt or "HEAD"
     if hi is None:   # version not released yet: the cycle reaches now
         hi = now
-    return dict(name=v.lstrip("v"), lo=lo, hi=hi, rev="%s..%s" % (pt, end),
+    # The name is the version without the prefix of the tag (`z-f-v1.0` and `release/v1.0` give
+    # `1.0`): the same cycle gets one name, and the name of its files has no `/`. The version is
+    # the first `N.N...` that runs to the end after a separator, so a number in the prefix
+    # (`app-2-v1.0`, `x_2024_v1.0`) is not taken for it; without a dot, the first number.
+    name = v
+    if not re.match(r"v?\d", v):
+        m = (re.search(r"[-_/](v?\d+(?:\.\d+)+(?:[-+].*)?)$", v)
+             or re.search(r"[-_/](v?\d.*)$", v))
+        name = m.group(1) if m else v
+    return dict(name=name.lstrip("v").replace("/", "-"), lo=lo, hi=hi, rev="%s..%s" % (pt, end),
                 label="%s → %s" % (pt, vt or "now (tag not created yet)"))
 
 

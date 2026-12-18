@@ -2,6 +2,7 @@
 name: next
 description: Pick the next piece of work from the project's prompt queues (docs/prompt/ and docs/<area>/prompt/) - show the ready prompts with their dependencies and the ones in progress, mark the chosen one "in progress" and start it. Use at the start of a session, when the user asks what is next, or names a prompt number to work on.
 argument-hint: "[prompt number]"
+allowed-tools: Bash(python -I -X utf8 ${CLAUDE_SKILL_DIR}/coda.py *)
 ---
 
 # The next prompt
@@ -118,10 +119,13 @@ on to step 4 with the updated prompt. If there is nothing, say nothing about thi
 ## 4. Mark it in progress
 
 - In the prompt's header line and in its row of its own queue's table, set the state to
-  that queue's word for "in progress".
+  that queue's word for "in progress", with the script, not by hand:
+  `python -I -X utf8 ${CLAUDE_SKILL_DIR}/coda.py start <queue folder> <number> "<word>"`
+  (for example `start docs/prompt 029 "in progress"`). It keeps the file's line endings.
 - If the session works on a branch or in a worktree other than the main checkout, write it
-  next to the state (`in progress · branch feat/x`): a parallel session and the closing need
-  to know where the work is, and they cannot see uncommitted files in another worktree.
+  next to the state (`"in progress · branch feat/x"` as the word): a parallel session and the
+  closing need to know where the work is, and they cannot see uncommitted files in another
+  worktree.
 - Do not commit for this alone, unless the project's rules say so.
 
 ## 5. Start the work

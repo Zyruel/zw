@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""The two edits of a prompt queue that every session repeats by hand.
+
+    python -I -X utf8 coda.py start <queue folder> <number> "<state word>"
+    python -I -X utf8 coda.py close <queue folder> <number>
+
+`start` writes the state word in the prompt's header line (`State: ...`, second line of the
+file) and in the State cell of its row in the queue's `README.md`.
+
+`close` removes the prompt file (`git rm -q -f`, or a plain delete if git does not track it)
+and its row. It then lists the prompts that waited on it and have no other open dependency:
+they can start now. It does not rewrite the "After" and "In parallel with" cells of the other
+rows: a dependency on a closed prompt counts as met (see the `next` skill).
+
+The queue table is the one the `new-project` skill writes: a row is
+`| [NNN](NNN-name.md) title | state | after | in parallel with |`; the three last cells are read
+from the right, so a title may hold ` | `. A file keeps the line endings it has.
+Exit code 0 when done, 1 with a message on stderr when not.
+"""
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+
+def fail(message):
+    print("coda.py: " + message, file=sys.stderr)
+    sys.exit(1)
+
+
+def read_lines(path):
+    """Lines with their endings; the original text is `"".join(lines)`."""
+    return path.read_bytes().decode("utf-8").splitlines(keepends=True)
+
+
+def write_lines(path, lines):
+    path.write_bytes("".join(lines).encode("utf-8"))
+
+
+def split_end(line):
+    body = line.rstrip("\r\n")
+    return body, line[len(body):]
+
+
+def number_of(text):
+    return "%03d" % int(text) if text.isdigit() else text
+
+
+def find_prompt(queue, number):
+    files = sorted(queue.glob(number + "-*.md"))
+    if len(files) != 1:
+        fail("%d files %s-*.md in %s, expected one" % (len(files), number, queue))
+    return files[0]
+
+
+def table_rows(lines):
+    """Index and cells of each row of the queue table: [title, state, after, parallel]."""
+    rows = []
+    for i, line in enumerate(lines):
+        body = line.rstrip("\r\n")
+        m = re.match(r"^\|\s*\[(\w+)\]\(", body)
+        if not m:
+            continue
+        inner = body.strip().strip("|").strip()
+        cells = [c.strip() for c in inner.rsplit(" | ", 3)]
+        if len(cells) != 4:
+            continue  # not a queue row (another table of the README)
+        rows.append((i, m.group(1), cells))
+    return rows
+
+
+def find_row(rows, number, readme):
+    found = [r for r in rows if r[1] == number]
+    if len(found) != 1:
+        fail("%d rows of %s in %s, expected one" % (len(found), number, readme))
+    return found[0]
+
+
+def start(queue, number, word):
+    prompt = find_prompt(queue, number)
+    readme = queue / "README.md"
+    plines = read_lines(prompt)
+    for i, line in enumerate(plines[:6]):
+        body, end = split_end(line)
+        m = re.match(r"^(Stato|State): .*?(?= · (?:Dopo|After|In parallelo|In parallel|Esecuzione|Execution)\b|$)", body)
+        if m:
+            plines[i] = m.group(1) + ": " + word + body[m.end():] + end
+            break
+    else:
+        fail("no `Stato:` or `State:` in the first lines of %s" % prompt.name)
+    rlines = read_lines(readme)
+    i, _, _ = find_row(table_rows(rlines), number, readme)
+    body, end = split_end(rlines[i])
+    parts = body.strip().strip("|").strip().rsplit(" | ", 3)
+    parts[1] = word
+    rlines[i] = "| " + " | ".join(parts) + " |" + end
+    write_lines(prompt, plines)
+    write_lines(readme, rlines)
+    print("%s: state \"%s\" in %s and in its row of %s" % (number, word, prompt.name, readme.name))
+
+
+def dependencies(cell):
+    """What the After cell names: a number of this queue, or something else (`area/NNN`)."""
+    return [t.strip() for t in re.split(r"[,;]", cell) if t.strip() not in ("", "—", "-")]
+
+
+def close(queue, number):
+    prompt = find_prompt(queue, number)
+    readme = queue / "README.md"
+    rlines = read_lines(readme)
+    i, _, _ = find_row(table_rows(rlines), number, readme)
+    del rlines[i]
+    tracked = subprocess.run(["git", "ls-files", "--error-unmatch", prompt.name], cwd=queue,
+                             capture_output=True).returncode == 0
+    if tracked:
+        r = subprocess.run(["git", "rm", "-q", "-f", prompt.name], cwd=queue, capture_output=True, text=True)
+        if r.returncode:
+            fail("git rm failed: " + r.stderr.strip())
+    else:
+        prompt.unlink()
+    write_lines(readme, rlines)
+    open_numbers = {r[1] for r in table_rows(rlines)}
+    free = []
+    for _, n, cells in table_rows(rlines):
+        deps = dependencies(cells[2])
+        # a dependency in another queue (`area/NNN`) is not known here: it counts as still open
+        if number in deps and not [d for d in deps if d != number and (d in open_numbers or not d.isdigit())]:
+            free.append(n)
+    print("%s: %s %s and its row of %s removed" % (number, prompt.name, "git rm" if tracked else "deleted", readme.name))
+    print("can start now (they waited only on %s): %s" % (number, ", ".join(free) if free else "none"))
+
+
+def main(argv):
+    if len(argv) == 5 and argv[1] == "start":
+        action, args = start, (argv[3], argv[4])
+    elif len(argv) == 4 and argv[1] == "close":
+        action, args = close, (argv[3],)
+    else:
+        fail("usage: coda.py start <queue folder> <number> \"<state word>\" | coda.py close <queue folder> <number>")
+    queue = Path(argv[2])
+    if not (queue / "README.md").is_file():
+        fail("no README.md in " + str(queue))
+    action(queue, number_of(args[0]), *args[1:])
+
+
+if __name__ == "__main__":
+    main(sys.argv)

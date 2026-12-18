@@ -51,8 +51,20 @@ language), kept where the project keeps its open items; if there is no list, add
 it there. One entry for each thing:
 
 - what to try: the steps in a line or two, so the user does not have to rebuild them;
+- the starting state: what must be true before the first step (a key already set, a setting,
+  a file that exists), checked by Claude now or asked of the user when only they can see it
+  ("is the key already protected?"), never assumed: the state may have changed since the code
+  was written;
+- what must happen, and where that is known: the function in the code, the file and line, the
+  page of the documentation. Not from memory: a message the code shows in another case, a
+  program the README says opens instead. If no source says it, write "to verify" in place of a
+  result;
 - what is already verified, and by whom: by Claude, and how; by the user, and when;
 - since when (the date), so that an entry left for weeks can be seen.
+
+A value to check, by Claude or in the steps for the user (a registry key, a setting), is read
+on its own, with a command that prints only that value: inside an output with other tables it
+can look empty when it is not.
 
 The entry leaves the list when the user has tried it; the result goes where the project keeps
 such things (a fix, a decision, the changelog).

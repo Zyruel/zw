@@ -383,6 +383,40 @@ check_push() {
     done
 }
 
+# qwords: QT = the words of $1 as git sees them: split on white space outside quotes, the quotes
+# removed. A quoted string stays one word, so the text of a message (-m "a -n b", a PowerShell
+# here-string @'...'@) is a word that is not an option, while "--no-verify" and "-n" written
+# whole in quotes still are one. The escape of the tool (a backslash; a backtick in PowerShell)
+# makes the next character plain, in "..." and outside quotes (as in split_commands).
+qwords() {
+    QT=()
+    local s=$1 n=${#1} i=0 c m=N cur= has=0 esc='\'
+    [ "$tool" = PowerShell ] && esc='`'
+    while [ $i -lt $n ]; do
+        c=${s:i:1}
+        case $m in
+        S) if [ "$c" = "'" ]; then m=N; else cur+=$c; fi ;;
+        D) if [ "$c" = '"' ]; then m=N
+           elif [ "$c" = "$esc" ] && [ $((i+1)) -lt $n ]; then i=$((i+1)); cur+=${s:i:1}
+           else cur+=$c; fi ;;
+        N) case $c in
+           "$esc") has=1; if [ $((i+1)) -lt $n ]; then i=$((i+1)); cur+=${s:i:1}; fi ;;
+           "'") m=S; has=1 ;;
+           '"') m=D; has=1 ;;
+           [[:space:]]) if [ $has = 1 ]; then QT+=("$cur"); cur=; has=0; fi ;;
+           *) cur+=$c; has=1 ;;
+           esac ;;
+        esac
+        i=$((i+1))
+    done
+    [ $has = 1 ] && QT+=("$cur")
+}
+# qstart: QI = the index in QT of the command, after VAR=value prefixes and wrappers.
+qstart() {
+    QI=0
+    while [ $QI -lt ${#QT[@]} ] && [[ ${QT[QI]} =~ ^([A-Za-z_][A-Za-z0-9_]*=.*|sudo|command|env|exec|time|nohup|!)$ ]]; do QI=$((QI+1)); done
+}
+
 hit=0          # something in the command changes a settings file (see the header)
 interp=0       # an interpreter runs, so there may be code written in line
 cdir=$dir      # where the next command runs, after the cd seen so far ("?" if not known)
@@ -395,7 +429,12 @@ for seg in "${SEGS[@]}"; do
     # Skip VAR=value prefixes and wrappers.
     while [ ${#t[@]} -gt 0 ] && [[ ${t[0]} =~ ^([A-Za-z_][A-Za-z0-9_]*=.*|sudo|command|env|exec|time|nohup|!)$ ]]; do t=("${t[@]:1}"); done
     [ ${#t[@]} -gt 0 ] || continue
-    c0=${t[0]##*/}; c0=${c0%.exe}
+    # The name of the command from the words with their quotes kept together: a quoted path with
+    # a space ("C:/Program Files/Git/cmd/git.exe") is one word, while in $t it is cut in two.
+    # Only the start of the segment is read: the name is there, and a long heredoc costs time.
+    c0=${t[0]}
+    if [[ $raw == *[\"\']* ]]; then qwords "${raw:0:400}"; qstart; c0=${QT[QI]:-$c0}; fi
+    c0=${c0##*[/\\]}; c0=${c0%.exe}
 
     case $c0 in
     cd|chdir|set-location|sl|pushd|push-location)
@@ -422,17 +461,21 @@ for seg in "${SEGS[@]}"; do
         cdir='?'; dirs+=('?'); FLAT=0 ;;
     git)
         # Global options, then the subcommand. cps: the -C paths, in order.
-        i=1; cps=()
-        while [ $i -lt ${#t[@]} ]; do
-            case ${t[i]} in
-            -C) i=$((i+1)); cps+=("${t[i]}") ;;
+        # All of them come from the words of the command with its quotes kept together (qwords),
+        # not from $t, which is cut on every space: a quoted value with a space (git -C "a b" push,
+        # git -c "user.name=A B" config) would give a wrong subcommand, and the text of a message
+        # ("a -Ponte b", a here-string) would give words that look like options.
+        qwords "$raw"; qstart; i=$((QI+1)); cps=()
+        while [ $i -lt ${#QT[@]} ]; do
+            case ${QT[i]} in
+            -C) i=$((i+1)); cps+=("${QT[i]}") ;;
             -c|--git-dir|--work-tree|--namespace) i=$((i+1)) ;;
             -*) ;;
             *) break ;;
             esac
             i=$((i+1))
         done
-        sub=${t[i]}; args=("${t[@]:i+1}")
+        sub=${QT[i]}; args=("${QT[@]:i+1}")
         for a in "${args[@]}"; do
             [ "$a" = --no-verify ] && block "uses --no-verify. Git hooks are not skipped: fix what they report."
         done

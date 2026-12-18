@@ -33,6 +33,8 @@ Rules for the whole procedure:
 
 - Argument `<version> [<previous>]`: from the tag of the previous version (default: the tag
   before) to the tag of the version; without that tag yet, up to now. Say so.
+  The tag may have the name of the app in front (`z-f-v1.0.0`); with several tags that end
+  with the version the script stops with their list: pass the full tag.
 - Argument `--since YYYY-MM-DD` (and `--until`): a cycle by dates, for projects without tags.
 - No argument: the latest tag; in a repository without tags, from the end of the previous
   review found in the output folder. The first review of a project without tags: ask the user

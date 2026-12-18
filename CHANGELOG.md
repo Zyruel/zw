@@ -1,5 +1,90 @@
 # Changelog
 
+## 0.9.3
+
+- `review`, `collect.py`: Python written on the fly is now found when it is run as
+  `python -I -X utf8 - <<'EOF'` or `python -X utf8 -c ...`, the form the base prescribes.
+  `-X` and `-W` take a value, and the pattern stopped at it: the summary counted 7 inline
+  Python commands in a cycle that had 78 (53 writing files), and the table of the commands
+  said so. The "inline Python" number of every project reviewed before this version is too
+  low: do not compare it with the next one. To change in your projects: nothing. Number to
+  watch: "inline Python" in the summary equals the `python (inline code)` row of the commands.
+- `next`, step 4, and `close`, step 4 (zw#10): marking a prompt "in progress" and closing it are done by
+  one script, `coda.py` (`start <queue folder> <number> "<word>"`, `close <queue folder>
+  <number>`), instead of two `sed -i` and a `git rm` typed by hand each time. `close` removes the
+  file (`git rm -q -f`) and its row, keeps the line endings of the file, and prints the prompts
+  of the queue that waited only on this one. The "After" cells of the other rows stay as they
+  are: a dependency on a closed prompt counts as met. Both skills allow the script's command in
+  `allowed-tools`. To change in your projects: nothing, the queue table is the one `new-project`
+  writes. Number to watch in the next review: shell writes to `docs/prompt/README.md`
+  (13 in the cycle before: 0).
+- `guard.sh` (zw#9): the checks of `git commit -n` and `--no-verify` read the command as git
+  does, with a quoted string as one word. Before, the command was cut on every space, so a
+  word of the message that looked like an option (`-m "a -Ponte b"`, a PowerShell here-string
+  with `-Ponte` in it) blocked the commit, and the way round was `git commit -F <file>`. `-n`,
+  `-an`, `-m x -n`, `--no-verify` and the same two written whole in quotes (`"-n"`) still
+  block. The subcommand, its arguments and the `-C` paths are read the same way, so a quoted
+  global option with a space (`git -c "user.name=A B" config zw.protectedBranches x`) no
+  longer hides `config` or `push` from their checks, and git started by a quoted path with a
+  space (`"C:/Program Files/Git/cmd/git.exe" commit --no-verify`, or with `&` in PowerShell)
+  is recognised as git. To change in your projects: nothing. Number to watch: commits blocked without a real
+  `-n` (1 in the cycle before: 0).
+- `verify`, step 4 (zw#11): an entry "to try by hand" says the starting state, checked by
+  Claude or asked of the user, and what must happen with where that is known (the function,
+  the file and line, the page of the documentation), or "to verify" when no source says it. A
+  value to check, such as a registry key, is read on its own, not inside an output with other
+  tables. `release` and `close` keep pointing at the list; the format stays in `verify`, and
+  `close`, step 2, names it ("in the form `verify`, step 4, gives"). To
+  change in your projects: nothing. Number to watch in the next review of the project of the
+  Issue: messages of the user about a wrong expected result in the tests by hand (3 of 7 in
+  one release: 0).
+- `close`, step 1 (zw#12): when the code review of `close` leads to a fix, each corrected
+  function is reviewed again in full, asking whether the same kind of problem is still in it
+  (for a path every form of it, for an input every caller), and then `/code-review medium`
+  runs again on the session's diff. Once only; the hand over says what it found, or that no
+  fix needed it. `/code-review` cannot be limited to a function: a path target reviews only
+  that path's diff and takes no question outside `ultra`. To change in your projects:
+  nothing. Number to watch in the next review of the project of the Issue: defects found by
+  the release review in code the review of `close` had already seen (1 per cycle: 0).
+- `close`, steps 5 and 6 (zw#13): the closing message has three fixed headings in the user's
+  language, *Point by point*, *Not verified*, *Retrospective*, each kept with one line when
+  its part is empty, and checked before the message ends, also when Claude started `close`
+  itself at the end of a prompt; the retrospective is never skipped. When the session closed a
+  prompt and its work is committed, a last line says that a request on another subject goes
+  to a new session. The 200k threshold of the Issue cannot be applied: the context usage goes
+  to the status line script and to `/context`, not to the model, so "closed a prompt" stands
+  for a long session. To change in your projects: nothing. Numbers to watch in the next review
+  of the project of the Issue: closes without a retrospective (2 of 2 in the last cycle: 0),
+  `/zw:close` typed again by the user (1: 0), tokens read in sessions resumed after the close
+  (20% of the cycle: under 5%).
+- `close`, steps 1 and 2 (zw#14): every finding of the code review of `close` is fixed, shown
+  wrong (with the line or the check that shows it), or written, before the commit, in the
+  project's open items (the file its docs index names), with the file, the failure scenario and
+  why it is not fixed; a nit, a finding the review did not verify, or one about code that was
+  there before or repeats the project's habit is written too, never left only in the hand
+  over (wrong means the failure scenario cannot happen). If the project has no such file, `close` says so and proposes where.
+  The hand over says where, without repeating it. The point by point has one line per finding:
+  fixed (with the file), wrong (with what shows it) or written (in which file). Whether a nit
+  is always fixed stays the project's choice. Before the review, `close` marks the session's
+  new files with `git add -N`: a file git does not track is not in the diff the review reads
+  (seen in two test runs of three). To change in your projects:
+  nothing, if the docs index names a file of open items. Number to watch in the next review of
+  the project of the Issue: messages of the user asking to fix or write down a finding the
+  close had only mentioned (about 13 per cycle: under 3).
+- `review`, `collect.py` (zw#15): the tag of a version is found also when the project puts the
+  name of the app in front (`z-f-v1.0.0-beta.15` for `1.0.0-beta.15`). Before, the tag was not
+  found and the script took the cycle "up to now" from the latest tag: 3 sessions collected
+  instead of 44, and the two tags had to be given whole. With several tags that end with the
+  same version it stops with their list and asks for the full tag. The tag before the version
+  is now the one made before it by date, not by name (a name that changes between two versions,
+  `z-f-v1.0` then `v1.1`, made the order by name stop with "no tag before"); a backport tag
+  made later than a newer release counts as the latest, give `<previous>` in that case. The
+  cycle is named by the version without the prefix (`z-f-v1.0` and `release/v1.0` give `1.0`),
+  so the same cycle has one data file, with no `/` in its name; a number in the prefix
+  (`app-2-v1.0`) is not taken for the version. To
+  change in your projects: nothing. Number to watch: cycles collected for the wrong tag name
+  (1: 0).
+
 ## 0.9.2
 
 `brief` writes the brief of a child session (one that another session starts) with four
