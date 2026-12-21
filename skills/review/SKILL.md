@@ -67,7 +67,8 @@ review's comparison). Options: `--out` another folder, `--config` another config
   {
     "categories": [["regular expression", "label, {0} for the first group"]],
     "build": {"command": "regex of a build command", "warning": "regex of a warning in its output"},
-    "process_files": "regex of the paths that describe how the project works"
+    "process_files": "regex of the paths that describe how the project works",
+    "close_titles": ["regex of «point by point»", "regex of «not verified»", "regex of «retrospective»"]
   }
   ```
   A repeated error left in "other:" becomes a category: in the project's file when it belongs
@@ -108,7 +109,8 @@ For each area answer with the evidence; an area with nothing to say gets "nothin
   would have avoided?
 - **Skills used:** Used when needed? Missing where they would have helped? Instructions ignored,
   wrong or outdated? Errors repeated that a skill already forbade: the rule is not enough, it
-  moves or becomes automatic (a hook, a check, a script).
+  moves or becomes automatic (a hook, a check, a script). The data file's "Closings" line
+  counts the messages after `close` without each of its three headings.
 - **New skills:** work done by hand in several sessions with the same steps. Proposed only with
   at least two cases in the cycle, or one here and one in the previous review.
 - **Scripts, permissions, hooks:** repeated command sequences and inline Python → a script in

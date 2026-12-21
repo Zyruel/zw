@@ -14,7 +14,8 @@ rows: a dependency on a closed prompt counts as met (see the `next` skill).
 
 The queue table is the one the `new-project` skill writes: a row is
 `| [NNN](NNN-name.md) title | state | after | in parallel with |`; the three last cells are read
-from the right, so a title may hold ` | `. A file keeps the line endings it has.
+from the right, so a title may hold ` | `. `| [NNN · title](NNN-name.md) | ...` is read too: the
+number comes from the file the link points to. A file keeps the line endings it has.
 Exit code 0 when done, 1 with a message on stderr when not.
 """
 import re
@@ -58,7 +59,11 @@ def table_rows(lines):
     rows = []
     for i, line in enumerate(lines):
         body = line.rstrip("\r\n")
-        m = re.match(r"^\|\s*\[(\w+)\]\(", body)
+        # a link whose text is the number alone, whatever it points to; else the text holds the
+        # title too (with one level of [brackets]) and the number is read from the file it points
+        # to. Only the first cell's link counts
+        m = (re.match(r"^\|\s*\[(\w+)\]\(", body) or
+             re.match(r"^\|\s*\[(?:[^\[\]]|\[[^\[\]]*\])*\]\((?:\./)?(\d\w*)-[^)]*\.md(?:#[^)]*)?\)", body))
         if not m:
             continue
         inner = body.strip().strip("|").strip()

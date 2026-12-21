@@ -467,12 +467,12 @@ for seg in "${SEGS[@]}"; do
         # ("a -Ponte b", a here-string) would give words that look like options.
         qwords "$raw"; qstart; i=$((QI+1)); cps=()
         while [ $i -lt ${#QT[@]} ]; do
-            case ${QT[i]} in
-            -C) i=$((i+1)); cps+=("${QT[i]}") ;;
-            -c|--git-dir|--work-tree|--namespace) i=$((i+1)) ;;
-            -*) ;;
-            *) break ;;
-            esac
+            # [ = ] and not case: nocasematch is on, and -c (a config value) would match -C (a path).
+            gopt=${QT[i]}
+            if [ "$gopt" = -C ]; then i=$((i+1)); cps+=("${QT[i]}")
+            elif [ "$gopt" = -c ] || [ "$gopt" = --git-dir ] || [ "$gopt" = --work-tree ] || [ "$gopt" = --namespace ]; then i=$((i+1))
+            elif [[ $gopt != -* ]]; then break
+            fi
             i=$((i+1))
         done
         sub=${QT[i]}; args=("${QT[@]:i+1}")

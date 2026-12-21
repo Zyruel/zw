@@ -99,6 +99,13 @@ EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 # when its file is removed (git rm).
 PROMPT_FILE = re.compile(r"^docs/(?:[^/]+/)?prompt/\d+-[^/]*\.md$")
 
+# The three fixed headings of the closing message of `close` (zw#13), with the pattern that finds
+# each in the user's language: point by point, not verified, retrospective. A project in another
+# language replaces the patterns with "close_titles" (three of them, same order) in review.json.
+CLOSE_TITLES = [("point by point", r"point by point|punto per punto"),
+                ("not verified", r"not verified|non verificato"),
+                ("retrospective", r"retrospective|retrospettiva")]
+
 ROOT = None          # repository root (main working tree)
 TRACKED = {}         # lower-case path of a tracked file -> path, from git ls-files (today's tree)
 PRIVATE = None       # regular expression of the private words
@@ -564,6 +571,8 @@ class Session:
         self.errors = collections.Counter()
         self.skills = collections.Counter()
         self.agents = collections.Counter()
+        self.closing = None         # text of the assistant after the first call of `close`
+        self.close_calls = 0        # calls of `close`: by Claude (Skill) or typed by the user (/zw:close)
         self.commands = []          # (key, command, allowed by the rules)
         self.inline_py = 0
         self.inline_py_writes = 0
@@ -618,6 +627,23 @@ class Session:
     @property
     def over(self):
         return sum(c > OVER for c in self.contexts)
+
+
+def is_close(skill):
+    """The skill `close`, with or without the name of the plugin in front (zw:close)."""
+    return (skill or "").split(":")[-1] == "close"
+
+
+def closings(ss):
+    """The sessions that called `close`: for each fixed heading, those whose messages after the
+    first call never have it, and the sessions that called `close` more than once."""
+    done = [s for s in ss if s.closing is not None]
+    missing = {}
+    for name, pat in CLOSE_TITLES:
+        rx = re.compile(pat, re.I)
+        missing[name] = [s.sid[:8] for s in done if not rx.search(s.closing)]
+    again = [s.sid[:8] for s in done if s.close_calls > 1]
+    return {"sessions": len(done), "missing": missing, "repeated": again}
 
 
 SYSREM = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
@@ -707,6 +733,10 @@ def examine(path, s, lo, hi, rules, cats, build, sub=False):
             m = human_message(o)
             if m:
                 s.messages.append((w, m))
+                if is_close(m.split()[0].lstrip("/")) and m.startswith("/"):
+                    s.close_calls += 1
+                    if s.closing is None:
+                        s.closing = ""
         msg = o.get("message") or {}
         run = None
         if t == "assistant" and not sub:
@@ -736,6 +766,8 @@ def examine(path, s, lo, hi, rules, cats, build, sub=False):
         for b in content:
             if not isinstance(b, dict):
                 continue
+            if b.get("type") == "text" and t == "assistant" and not sub and s.closing is not None:
+                s.closing += "\n" + (b.get("text") or "")
             if b.get("type") == "tool_use":
                 name, inp = b.get("name", "?"), b.get("input") or {}
                 if sub:
@@ -747,6 +779,10 @@ def examine(path, s, lo, hi, rules, cats, build, sub=False):
                 s.by_run[run or "?"]["calls"] += 1
                 if name == "Skill":
                     s.skills[inp.get("skill", "?")] += 1
+                    if is_close(inp.get("skill")):
+                        s.close_calls += 1
+                        if s.closing is None:
+                            s.closing = ""
                 elif name in ("Agent", "Task"):
                     s.agents[inp.get("subagent_type") or "general-purpose"] += 1
                 elif name in ("Edit", "Write", "MultiEdit", "NotebookEdit") and inp.get("file_path"):
@@ -953,6 +989,7 @@ def totals(c, ss, commits, mem, closed):
     by_run = {k: dict(v, errors_per_100_calls=round(100 * v["errors"] / v["calls"], 2) if v["calls"] else 0)
               for k, v in sorted(runs.items(), key=lambda kv: -kv[1]["calls"])}
     no_cost = [s.sid[:8] for s in ss if s.cost is None]
+    cl = closings(ss)
     # Per file, over all the sessions: Read calls, re-reads (calls after the first in a session),
     # whole reads, characters.
     fr = {}
@@ -1043,6 +1080,11 @@ def totals(c, ss, commits, mem, closed):
         "error_categories": dict(errs.most_common()),
         "skills": dict(skills.most_common()),
         "agents": dict(agents.most_common()),
+        "closing_sessions": cl["sessions"],
+        "closing_no_point_by_point": len(cl["missing"]["point by point"]),
+        "closing_no_not_verified": len(cl["missing"]["not verified"]),
+        "closing_no_retrospective": len(cl["missing"]["retrospective"]),
+        "closing_repeated": len(cl["repeated"]),
     }
 
 
@@ -1061,6 +1103,11 @@ COMPARE = [
     ("first-turn context (median)", "context_first_median"), ("peak (max)", "peak_max"),
     ("turns over %dk" % (OVER // 1000), "turns_over"), ("tokens over %dk, %%" % (OVER // 1000), "tokens_over_pct"),
     ("memory bytes", ("memory", "bytes")),
+    ("sessions that called `close`", "closing_sessions"),
+    ("closings without «point by point»", "closing_no_point_by_point"),
+    ("closings without «not verified»", "closing_no_not_verified"),
+    ("closings without «retrospective»", "closing_no_retrospective"),
+    ("sessions with `close` more than once", "closing_repeated"),
 ]
 
 
@@ -1218,6 +1265,13 @@ def write(c, ss, tot, prev, commits, files, rng, stat, config):
     a("- Subagents by type: " + (", ".join("`%s` %d" % kv for kv in tot["agents"].items()) or "none"))
     versions = sorted(set().union(*[s.versions for s in ss])) if ss else []
     a("- Claude Code versions: " + (", ".join(versions) or "not recorded"))
+    cl = closings(ss)
+    if cl["sessions"]:
+        a("- Closings (sessions that called `close`): %d. Messages after the call without a heading: %s; "
+          "`close` called more than once: %s" % (
+              cl["sessions"],
+              "; ".join("«%s» %d%s" % (n, len(v), " (%s)" % ", ".join(v) if v else "") for n, v in cl["missing"].items()),
+              ", ".join(cl["repeated"]) or "none"))
     a("")
 
     a("## Most used tools")
@@ -1476,6 +1530,16 @@ def main():
 
     config = load_config(a.config)
     cats = compile_categories(config.get("categories", []))
+    if config.get("close_titles"):
+        if len(config["close_titles"]) != len(CLOSE_TITLES):
+            sys.exit("close_titles in %s needs %d patterns (%s)" % (CONFIG_FILE, len(CLOSE_TITLES),
+                     ", ".join(n for n, _ in CLOSE_TITLES)))
+        for p in config["close_titles"]:
+            try:
+                re.compile(p)
+            except (re.error, TypeError) as e:
+                sys.exit("close_titles in %s: %r is not a regular expression (%s)" % (CONFIG_FILE, p, e))
+        CLOSE_TITLES[:] = [(n, p) for (n, _), p in zip(CLOSE_TITLES, config["close_titles"])]
     b = config.get("build") or {}
     build = (re.compile(b["command"], re.I), re.compile(b["warning"]) if b.get("warning") else None) if b.get("command") else None
 

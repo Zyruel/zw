@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.9.4
+
+- `decide` (zw#17): choice and reason are asked in one question. Each option says why to choose
+  it, choosing it confirms that reason too, and a different one is written in "Other". Nothing of
+  the decision is written or committed while its choice or reason is still open, and "reason
+  proposed by Claude" stays for a reason the user has not seen. To change in your projects: a
+  `CLAUDE.md`, rule or skill of yours that asks the reason after the choice, or that keeps every
+  reason Claude suggested as Claude's until it is confirmed apart, needs the same exception.
+- `next` and `close`, `coda.py`: a queue row whose link text holds the title,
+  `| [150 · Title](150-name.md) | ...`, was not found (`0 rows of 150 ... expected one`), and the
+  queue had to be edited by hand. The number is now read from the file the link points to, so the
+  text may be the number alone or the number with the title, also with `[brackets]` inside it
+  (zw#18). To change in your projects: nothing.
+- `guard.sh`: `git -c <key=value> push`, with no branch named, was not stopped. The guard reads the
+  options before the subcommand with `case`, and with `nocasematch` on `-c` (a config value) matched
+  `-C` (a path): the value became the directory of the push, which does not exist, so the current
+  branch was never read and a push of a protected branch went through (`git -c user.name=A push`
+  on `main`). `-C` and `-c` are now told apart. Found by a new matrix in `prove/guardia.sh`: every
+  command the guard stops with git (`commit --no-verify` and `-n`, `merge` and `push --no-verify`,
+  a push to a protected branch with `-f`, `+ref`, `--force-with-lease` or no branch, `git config
+  zw.protectedBranches`, `checkout|restore|rm|mv` of a settings file) is tried again behind 11 forms
+  of the Bash command and 7 of PowerShell (`-C`, `-c`, `--git-dir`, `--work-tree`, `--namespace` with
+  a quoted value with a space, the program from a quoted path with a space, with `&` in PowerShell,
+  a `VAR="a b"` prefix, a command before), each with a twin that must pass. 654 new checks; the
+  other forms found no defect. To change in your projects: nothing.
+- `review`, `collect.py`: for each session that called `close`, the data file says whether the
+  messages after the call have the three fixed headings of the closing message (*Point by point*,
+  *Not verified*, *Retrospective*, zw#13), and which sessions called `close` more than once. The
+  headings are looked for in English and in Italian; a project in another language gives three
+  patterns as `close_titles` in `.claude/review.json`. It is a count of the messages, not a
+  judgment of them. To change in your projects: nothing. Number to watch: "closings without
+  «retrospective»" in the summary and in the comparison table (the first review after this
+  version has no number to compare with).
+
 ## 0.9.3
 
 - `review`, `collect.py`: Python written on the fly is now found when it is run as

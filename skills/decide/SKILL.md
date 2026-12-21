@@ -21,15 +21,26 @@ Every state and every reason must be the user's, written down and easy to find a
 
 - One choice per question, at most four questions at a time (the question tool, where the
   session has it).
-- Each question stands on its own: what you found, the options with their cost, no pointer
-  to what you wrote earlier.
+- Each question stands on its own: what you found, the options with their cost and their
+  reason (section 3), no pointer to what you wrote earlier.
 - Your recommendation is the first option, marked as recommended.
 - A choice about how something looks gets options with a preview.
 
 ## 3. The reason
 
-Right after each choice, ask the user why, unless they already said it. A reason you
-suggested is written as yours ("reason proposed by Claude") until the user confirms it.
+The choice and its reason are one question, not two rounds. Write in the text of each option
+the reason for choosing it: the user who chooses the option confirms that reason too, and you
+write it as theirs. Say in the question that a different reason goes in the free answer
+("Other" in the question tool), with the choice. A reason the user already said is written as
+they said it. Only if the answer gives a choice whose reason they neither read in an option
+nor wrote, ask why.
+
+A reason the user has not seen is written as yours ("reason proposed by Claude") until they
+confirm it.
+
+Write and commit nothing of a decision while you are still waiting for its choice or its
+reason: it is written once, when both are closed. A point that stays without an answer
+(section 4) is written as proposed, and so is its reason if it is yours.
 
 ## 4. What counts as a yes
 
