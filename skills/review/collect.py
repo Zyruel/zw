@@ -567,6 +567,7 @@ class Session:
         self.resumed = False        # has records before the window
         self.copied = 0             # records copied from another session, not counted
         self.messages = []
+        self.app_messages = 0       # messages written by the app's buttons, not counted above
         self.tools = collections.Counter()
         self.errors = collections.Counter()
         self.skills = collections.Counter()
@@ -649,6 +650,13 @@ def closings(ss):
 SYSREM = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
 CMDNAME = re.compile(r"<command-name>(.*?)</command-name>", re.S)
 CMDARGS = re.compile(r"<command-args>(.*?)</command-args>", re.S)
+# Messages that a button of the desktop app writes in the user's name (apply the findings of
+# /code-review, commit, retry after an error). Their record is the same as a typed one
+# (origin human, promptSource sdk), so only the text at the start tells them apart. The texts
+# are those seen in transcripts: in another language of the app they are not recognised.
+APP_MESSAGE = re.compile(r"Apply (these \d+ code-review findings|this code-review finding) with the minimal edit"
+                         r"|Esegui il commit delle modifiche (dell|nell)\u2019albero di lavoro"
+                         r"|Si \u00e8 verificato un problema mentre stavi lavorando\.")
 
 
 def human_message(o):
@@ -731,7 +739,9 @@ def examine(path, s, lo, hi, rules, cats, build, sub=False):
             if t == "system" and "compact" in (o.get("subtype") or ""):
                 s.compactions += 1
             m = human_message(o)
-            if m:
+            if m and APP_MESSAGE.match(m):
+                s.app_messages += 1
+            elif m:
                 s.messages.append((w, m))
                 if is_close(m.split()[0].lstrip("/")) and m.startswith("/"):
                     s.close_calls += 1
@@ -829,7 +839,7 @@ def sessions(folders, lo, hi, rules, cats, build):
             s = Session(f.stem, folder.name)
             if not examine(f, s, lo, hi, rules, cats, build):
                 continue
-            if s.copied and not s.tok["turns"] and not s.messages:
+            if s.copied and not s.tok["turns"] and not s.messages and not s.app_messages:
                 COPIES.append(s)    # only a copy of another session: nothing of its own to count
                 continue
             for sf in sorted((folder / f.stem / "subagents").glob("*.jsonl")):
@@ -878,6 +888,18 @@ def tag_date(t):
     return when(d) if d else None
 
 
+def tag_end(t):
+    """Where the commits of a tag's cycle end: the last commit after the tag, up to HEAD, made
+    no later than the tag itself (the tag is on the last commit of what is released, and the
+    closing commits of the session can come before the tag is made); else the tag. Only the
+    first-parent line is looked at: a commit of a side branch merged later can be newer than the
+    closing, and the range up to it would leave the main line out."""
+    d = tag_date(t)
+    later = git("rev-list", "-1", "--abbrev-commit", "--first-parent", "--ancestry-path",
+                "--before=" + d.isoformat(), "%s..HEAD" % t) if d else ""
+    return later or t
+
+
 def cycle(a, previous):
     """The window, the git range and the name of the cycle. Annotated tags carry the moment of
     the release; commit dates say when the work was ready."""
@@ -922,7 +944,10 @@ def cycle(a, previous):
         m = (re.search(r"[-_/](v?\d+(?:\.\d+)+(?:[-+].*)?)$", v)
              or re.search(r"[-_/](v?\d.*)$", v))
         name = m.group(1) if m else v
-    return dict(name=name.lstrip("v").replace("/", "-"), lo=lo, hi=hi, rev="%s..%s" % (pt, end),
+    # The commits follow the window of the sessions, which ends at the tag's date; the next cycle
+    # starts from the same commit, so none is counted twice or lost.
+    rev = "%s..%s" % (tag_end(pt), tag_end(vt) if vt else end)
+    return dict(name=name.lstrip("v").replace("/", "-"), lo=lo, hi=hi, rev=rev,
                 label="%s → %s" % (pt, vt or "now (tag not created yet)"))
 
 
@@ -1032,6 +1057,7 @@ def totals(c, ss, commits, mem, closed):
         "copy_only_sessions": [s.sid[:8] for s in COPIES],
         "subagents": sum(s.sub for s in ss),
         "user_messages": sum(len(s.messages) for s in ss),
+        "app_messages": sum(s.app_messages for s in ss),
         "tool_calls": tool_calls,
         "sub_tool_calls": sum(s.sub_tools for s in ss),
         "errors": n_err,
@@ -1167,7 +1193,8 @@ def write(c, ss, tot, prev, commits, files, rng, stat, config):
         a("- Records copied from another session (side chats, forks), not counted: %d in %d sessions%s"
           % (tot["copied_records"], tot["copied_sessions"],
              "; left out, only a copy: " + ", ".join(tot["copy_only_sessions"]) if tot["copy_only_sessions"] else ""))
-    a("- User messages: %d" % tot["user_messages"])
+    a("- User messages: %d%s" % (tot["user_messages"],
+        " (plus %d from the app's buttons)" % tot["app_messages"] if tot["app_messages"] else ""))
     a("- Tool calls: %d (plus %d in subagents); errors: %d (plus %d in subagents), %s per 100 calls"
       % (tot["tool_calls"], tot["sub_tool_calls"], tot["errors"], tot["sub_errors"], tot["errors_per_100_calls"]))
     a("- Hook blocks: %d; permission errors: %d; interruptions: %d; compactions: %d"

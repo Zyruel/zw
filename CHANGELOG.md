@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.5
+
+- `review`, data file: the messages that a button of the desktop app writes in the user's name
+  (apply the findings of `/code-review`, commit, continue after an error) are no longer counted as
+  the user's: the summary says "plus N from the app's buttons" and they are not listed. They are
+  recognised by their text; for commit and continue only the Italian one is known. Commits and
+  closed prompts are now counted up to the date of the tag, like the sessions: a prompt closed
+  after the tagged commit and before the tag was left out. To compare with the cycle before: its
+  count of user messages still holds the app's ones. To change in your projects: nothing.
+- `review`: a chosen proposal that changes code (a script, a hook, a program, their tests) is now
+  written as a prompt with `brief`, and no longer applied in the review session, which applies only
+  text (skills, settings, `CLAUDE.md`, documents). In two reviews of this plugin's repository about
+  three quarters of the tokens read were spent after the choice, mostly writing code in a long
+  context. To change in your projects: a rule or skill of yours that expects the review to apply
+  code.
+
 ## 0.9.4
 
 - `decide` (zw#17): choice and reason are asked in one question. Each option says why to choose

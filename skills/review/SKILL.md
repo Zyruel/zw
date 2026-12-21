@@ -13,9 +13,9 @@ the review will do and that a new session is better (it reads every transcript o
 starts only on the user's yes.
 
 The review **looks at how the work was done, not at the project's code**: what cost time, what
-is repeated by hand, which rules did not hold. It proposes and waits. The changes it makes touch
-only skills, hooks, settings, the project's scripts, its `CLAUDE.md` and its documents; the code
-stays for the work sessions.
+is repeated by hand, which rules did not hold. It proposes and waits. The changes it makes
+itself are text: skills, settings, the project's `CLAUDE.md` and its documents. A change to code
+(a script, a hook, a program, their tests) goes to a work session through a prompt (section 7).
 
 Rules for the whole procedure:
 
@@ -167,10 +167,13 @@ one line) and the path of the file.
 
 ## 7. The chosen proposals
 
-- Ask the user which to apply, and the reason for each choice. Apply **only those**, in the same
-  session.
-- A new skill is written like the others in the project; a new script is tried on the cycle just
-  reviewed.
+- Ask the user which to apply, and the reason for each choice. Do **only those**.
+- **Text here, code in a prompt:** a chosen change to skills, settings, `CLAUDE.md` or documents
+  is applied in this session. A chosen change to code (a script, a hook, a program, their tests)
+  is not applied: write it as a prompt for the project's queue with `zw:brief`. A review's
+  context is long, and code written in it costs many times a session that starts from a prompt.
+- A new skill is written like the others in the project; the prompt of a new script says to try
+  it on the cycle just reviewed.
 - Fill in "Outcome", with the reason of every rejected proposal; a rejected proposal also goes
   in the project's ideas document, if it has one. The next review does not propose it again
   without new evidence.
