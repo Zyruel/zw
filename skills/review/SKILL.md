@@ -66,6 +66,7 @@ review's comparison). Options: `--out` another folder, `--config` another config
   ```json
   {
     "categories": [["regular expression", "label, {0} for the first group"]],
+    "verify": ["each verification command, as it is run"],
     "build": {"command": "regex of a build command", "warning": "regex of a warning in its output"},
     "process_files": "regex of the paths that describe how the project works",
     "close_titles": ["regex of «point by point»", "regex of «not verified»", "regex of «retrospective»"]
@@ -74,6 +75,10 @@ review's comparison). Options: `--out` another folder, `--config` another config
   A repeated error left in "other:" becomes a category: in the project's file when it belongs
   to the project, in the plugin when it is a Claude Code message. It is a proposal like the
   others.
+
+- **Cycle check:** the data file counts the warnings zw gave at the close of a prompt and the
+  commits with `Skip-checks:`. When there are any, say for each whether it was right (something
+  really was missing) or wrong: a later decision on blocking rests on these numbers.
 
 ## 3. What to read
 
@@ -86,9 +91,11 @@ review's comparison). Options: `--out` another folder, `--config` another config
   the numbers they named.
 - **Sessions to look into** (the most errors, tokens or correcting messages): first the user's
   messages in the data file, then the dialog of the session:
-  `python -I -X utf8 ${CLAUDE_SKILL_DIR}/collect.py --dialog <id>`. If that is not enough, at most
-  2–3 read-only `Explore` subagents, one per session, each with a precise question and the path
-  of the transcript, told to search it with grep and not to read it whole.
+  `python -I -X utf8 ${CLAUDE_SKILL_DIR}/collect.py --dialog <id>`, which also says, after the
+  work that follows each of the user's messages, how many turns it took and how many tokens it
+  read from the cache. If that is not enough, at most 2–3 read-only `Explore` subagents, one per
+  session, each with a precise question and the path of the transcript, told to search it with
+  grep and not to read it whole.
 
 ## 4. The previous proposals
 
@@ -174,6 +181,9 @@ one line) and the path of the file.
   context is long, and code written in it costs many times a session that starts from a prompt.
 - A new skill is written like the others in the project; the prompt of a new script says to try
   it on the cycle just reviewed.
+- For a prompt written here, give the command `/zw:next <number>`; do not propose or start a
+  session for it: a session started from here reports back, and the whole context of the
+  review is read again.
 - Fill in "Outcome", with the reason of every rejected proposal; a rejected proposal also goes
   in the project's ideas document, if it has one. The next review does not propose it again
   without new evidence.

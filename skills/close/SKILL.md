@@ -13,6 +13,9 @@ Claude commits; this skill is the order of the steps. Follow the project where i
 
 - Run the project's checks (the "how to verify" of its `CLAUDE.md` or docs) on what the
   session changed. If code changed after the last check or review, run them again.
+- The commands in `"verify"` of `.claude/review.json`, if the project has it: run each as written
+  there, in the foreground, alone or chained with `&&` (no pipe, no `;` after it): zw's cycle
+  check counts only a run whose exit code it can see.
 - Note what passed, what failed, and what could not run (no device, no login, needs the
   user's eyes).
 - **Review of the code.** If the session changed code files (`.py`, `.sh`, `.ts`, `.cpp`,
@@ -40,6 +43,12 @@ Claude commits; this skill is the order of the steps. Follow the project where i
   instructions read the diff). So read the functions yourself, then run `/code-review medium`
   again on the session's diff, which now holds the fix. Once only: what it finds is fixed and
   said, with no third review; what is not fixed is written as above.
+- **Mark of the review.** A commit that holds code reviewed in this step ends its message with
+  the line `Code-Review: <level>`, in the last paragraph with the other trailers (the fixes made
+  after the second review are covered too: this step ends there). `release` reads it. No line
+  when the review did not run, or the code changed again outside this step. If an independent
+  agent reviewed the last version of the code in place of `/code-review`, the line is
+  `Code-Review: agent`.
 
 ## 2. Point by point
 
@@ -75,12 +84,12 @@ named too, so the user can see it.
 If the session came from a prompt of the queue:
 
 - **every "done when" is met:** remove the prompt file and its row in the table of its own
-  queue (`docs/prompt/` or `docs/<area>/prompt/`) with the script, not by hand:
+  queue (`docs/prompt/` or `docs/<area>/prompt/`, under any folder) with the script, not by hand:
   `python -I -X utf8 ${CLAUDE_SKILL_DIR}/../next/coda.py close <queue folder> <number>`. It
   does `git rm -q -f` on the file (`-f` because marking it in progress modified it; it stays in
   git history), takes out the row, and prints the prompts of that queue that waited only on
-  it and can now start. Say them; then look in the other queues for `area/NNN` (After:) and
-  say those too.
+  it and can now start. Say them; then look in the other queues for the prompt's name as `next`
+  gives it (`z-f/101`, `app/023`) after After:, and say those too.
 - **something is missing:** do not close it without the user's yes. Propose either keeping
   it in progress, or setting it back to ready with its steps rewritten to what is left.
 - **parallel work:** if a prompt listed as "in parallel with" this one ran on another branch
@@ -97,12 +106,16 @@ propose, one line says so.
 - A step that went wrong for a reason that will come back: write the lesson in the skill
   that covers that step (one line), not in memory.
 
+- The commit that closes the prompt, or takes it out of the queue, has a `Lesson:` line with
+  the other trailers: `Lesson: none`, or the path of the skill file corrected.
+
 ## 6. Hand over
 
 - Stop the test instances this session started (a server, a program, a window), by their PID
   or task id and no others: one left running can block the next build.
 - Commit only if the project's rules or the user say so; otherwise list the changed files
-  and ask.
+  and ask. A "zw cycle check" warning at that commit says what is missing: do it, or say it to
+  the user; `Skip-checks: <reason>` in the message records why it is skipped.
 - **A child session** (started by another session; see `brief`): if the user asked it for
   work beyond its brief, it commits its own files by name, when the project's rules allow
   it; otherwise it lists the files it leaves and says that the parent commits. If the brief

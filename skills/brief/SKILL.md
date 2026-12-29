@@ -12,7 +12,7 @@ point to the rest.
 ## The model
 
 Use the prompt model of the queue the prompt goes in (in its `README.md`: `docs/prompt/` or
-`docs/<area>/prompt/`), in the project's language; if that README points to another queue's
+`docs/<area>/prompt/`, under any folder), in the project's language; if that README points to another queue's
 model, use that one. If the project has none, use this one:
 
 ```text
@@ -42,7 +42,7 @@ Checks anyone can verify.
 ```
 
 Execution is the model and effort of the session that will run the prompt: a prompt that
-changes code files says `Sonnet, high effort`, the others `—` (the model of whoever starts
+changes code files says `Sonnet, medium effort`, the others `—` (the model of whoever starts
 it). Code means code files only, not skills or documents. A prompt for code is written by a
 session with Opus at medium effort or more: this session is ${CLAUDE_EFFORT} effort, and you
 know your model; if it is less, say so before writing. If the project's model has no such
@@ -77,11 +77,12 @@ session build on a false fact. If you did not read it, write "not verified" next
 ## Which brief
 
 - **A new prompt for the queue:** if the project has more than one queue (`docs/prompt/`
-  and `docs/<area>/prompt/`) and the task does not say which area, ask. Take the next free
+  and `docs/<area>/prompt/`, under any folder) and the task does not say which area, ask. Take the next free
   number: numbers are unique across all the queues, so look in every queue and in git history
-  (`git log --all --format= --name-only -- docs/prompt/ 'docs/*/prompt/'`). Write the file,
+  (`git log --all --format= --name-only -- ':(glob)**/docs/prompt/*' ':(glob)**/docs/*/prompt/*'`). Write the file,
   add its row to that queue's table with the dependencies; a dependency in another queue is
-  written `area/NNN` (`NNN` alone for `docs/prompt/`). State "ready" only if every choice it
+  written with the queue's folders in front of the number, `docs` and `prompt` left out
+  (`z-f/101`, `app/023`; `NNN` alone for the root's `docs/prompt/`). State "ready" only if every choice it
   needs is made or listed under "to ask"; otherwise "draft". Then the new file and its row
   are uncommitted: ask for their commit, naming the two (or commit them, if the project says
   Claude commits); do not leave them for the next session to find.

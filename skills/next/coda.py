@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
-"""The two edits of a prompt queue that every session repeats by hand.
+"""The list of a project's prompt queues, and the two edits that every session repeats by hand.
 
+    python -I -X utf8 coda.py list
     python -I -X utf8 coda.py start <queue folder> <number> "<state word>"
     python -I -X utf8 coda.py close <queue folder> <number>
+
+`list` shows every queue of the repository under the current folder: a `docs/prompt/` or
+`docs/<area>/prompt/` under any folder, taken from git (tracked files and new ones that are not
+ignored; without git, only the queues of `docs/`). For each queue with a README it prints
+`queue: <folder>`; for each prompt `==> <path> <== <name>` and its first two lines. The name is
+the number, with the folders that hold the queue in front, `docs` and `prompt` left out
+(`app/023`, `z-f/101`). A project with no queue prints nothing.
 
 `start` writes the state word in the prompt's header line (`State: ...`, second line of the
 file) and in the State cell of its row in the queue's `README.md`.
@@ -41,6 +49,44 @@ def write_lines(path, lines):
 def split_end(line):
     body = line.rstrip("\r\n")
     return body, line[len(body):]
+
+
+QUEUE_FILE = re.compile(r"^((?:[^/]+/)*?)docs/(?:([^/]+)/)?prompt/([^/]+\.md)$")
+
+
+def queue_paths():
+    """Paths of the .md files in the queues, relative to the current folder, with `/`."""
+    try:
+        r = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z", "--",
+                            ":(glob)**/docs/prompt/*.md", ":(glob)**/docs/*/prompt/*.md"],
+                           capture_output=True)
+        code, out = r.returncode, r.stdout.decode("utf-8", "replace")
+    except OSError:
+        code, out = 1, ""
+    if code == 0:
+        paths = out.split("\0")
+    else:
+        paths = [f.as_posix() for g in ("docs/prompt/*.md", "docs/*/prompt/*.md") for f in Path().glob(g)]
+    # -c lists a file removed from disk and not yet from git
+    return sorted({x for x in paths if x and Path(x).is_file()})
+
+
+def list_queues():
+    for path in queue_paths():
+        m = QUEUE_FILE.match(path)
+        if not m:
+            continue
+        folder, area, name = m.group(1), m.group(2), m.group(3)
+        if name == "README.md":
+            print("queue: " + path.rsplit("/", 1)[0])
+            continue
+        n = re.match(r"(\d+)-", name)
+        if not n:
+            continue
+        shown = folder + (area + "/" if area else "") + n.group(1)
+        print("==> %s <== %s" % (path, shown))
+        for line in Path(path).read_bytes().decode("utf-8", "replace").splitlines()[:2]:
+            print(line)
 
 
 def number_of(text):
@@ -136,12 +182,15 @@ def close(queue, number):
 
 
 def main(argv):
+    if argv[1:] == ["list"]:
+        list_queues()
+        return
     if len(argv) == 5 and argv[1] == "start":
         action, args = start, (argv[3], argv[4])
     elif len(argv) == 4 and argv[1] == "close":
         action, args = close, (argv[3],)
     else:
-        fail("usage: coda.py start <queue folder> <number> \"<state word>\" | coda.py close <queue folder> <number>")
+        fail("usage: coda.py list | coda.py start <queue folder> <number> \"<state word>\" | coda.py close <queue folder> <number>")
     queue = Path(argv[2])
     if not (queue / "README.md").is_file():
         fail("no README.md in " + str(queue))

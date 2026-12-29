@@ -25,8 +25,11 @@ Every step has its check: if one fails, stop and say so, never work around it.
 ## 2. Checks and review
 
 - Run the project's checks with the skill `verify`, on what goes out.
-- If code commits came after the last correctness review, run `/code-review` (default level,
-  no `--fix`) on them; if the user already ran one after the last code commit, skip it and say so.
+- Code not reviewed yet: in `git log <last tag>..HEAD`, the commits that change code files and
+  whose message has no `Code-Review:` line, a level or `agent` (`close`, step 1, writes it). Read it from git, not
+  from the transcripts of past sessions, which another computer or a cloud session does not
+  have. If there are such commits, run `/code-review` (default level, no `--fix`) on them; if
+  the user says they reviewed them after the last one, skip it and say so.
   This review is the last net: it looks at what the reviews of `close` did not cover.
 - Show the checks and the review findings together, numbered, so the user picks in one go what
   to fix. A small fix is made here; a new mechanism becomes a prompt to do before releasing,
@@ -95,3 +98,5 @@ list only: if something changes after it, show it again.
   of the local files.
 - Report in three groups, as `verify` does: passed, failed, not verified.
 - Tell the user to run `/zw:review <version>` in a new session, to review the cycle that ends here.
+  Write the command; do not propose or start that session yourself: a session started from here
+  reports back, and the whole context of the release is read again.

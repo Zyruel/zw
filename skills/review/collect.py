@@ -95,9 +95,9 @@ OVER = 400_000       # context beyond which a turn costs a lot
 BIG_RESULT = 20_000  # characters of a tool result that count as a big read
 TOP_RESULTS = 10     # biggest tool results kept for each session
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-# A prompt of the queue: docs/prompt/NNN-*.md or docs/<area>/prompt/NNN-*.md. A prompt is closed
-# when its file is removed (git rm).
-PROMPT_FILE = re.compile(r"^docs/(?:[^/]+/)?prompt/\d+-[^/]*\.md$")
+# A prompt of the queue: docs/prompt/NNN-*.md or docs/<area>/prompt/NNN-*.md, under any folder of
+# the repository (app/docs/prompt/...). A prompt is closed when its file is removed (git rm).
+PROMPT_FILE = re.compile(r"^(?:[^/]+/)*docs/(?:[^/]+/)?prompt/\d+-[^/]*\.md$")
 
 # The three fixed headings of the closing message of `close` (zw#13), with the pattern that finds
 # each in the user's language: point by point, not verified, retrospective. A project in another
@@ -588,6 +588,7 @@ class Session:
         self.by_run = collections.defaultdict(collections.Counter)
         self.versions = set()
         self.compactions = 0
+        self.cycle_warnings = 0
         self.big_results = 0
         # Where the context went: Read results by file (calls, characters), the reads without
         # offset and limit, images, the biggest results, writes from the shell to tracked files.
@@ -661,13 +662,21 @@ APP_MESSAGE = re.compile(r"Apply (these \d+ code-review findings|this code-revie
 
 def human_message(o):
     """The text written by the user, without the system reminders; None when the record is not
-    theirs."""
-    if o.get("type") != "user" or o.get("isMeta") or o.get("isSidechain") or o.get("isCompactSummary"):
+    theirs. A message sent while Claude is working is not a user record but an attachment of
+    type queued_command."""
+    if o.get("isMeta") or o.get("isSidechain") or o.get("isCompactSummary"):
         return None
-    kind = (o.get("origin") or {}).get("kind")
-    if kind != "human" and o.get("turnOrigin") != "human":
+    queued = o.get("attachment") or {}
+    if o.get("type") == "attachment" and queued.get("type") == "queued_command":
+        kind, content = (queued.get("origin") or {}).get("kind"), queued.get("prompt")
+    elif o.get("type") == "user":
+        kind = (o.get("origin") or {}).get("kind")
+        kind = "human" if o.get("turnOrigin") == "human" else kind
+        content = (o.get("message") or {}).get("content")
+    else:
         return None
-    content = (o.get("message") or {}).get("content")
+    if kind != "human":
+        return None
     if isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
         return None
     t = text_of(content)
@@ -747,6 +756,10 @@ def examine(path, s, lo, hi, rules, cats, build, sub=False):
                     s.close_calls += 1
                     if s.closing is None:
                         s.closing = ""
+        att = o.get("attachment") or {}
+        # the warnings of zw's cycle check (hooks/ciclo.py), in the session or its subagents
+        if att.get("type") == "hook_additional_context":
+            s.cycle_warnings += sum("zw cycle check" in str(x) for x in att.get("content") or [])
         msg = o.get("message") or {}
         run = None
         if t == "assistant" and not sub:
@@ -975,14 +988,20 @@ def history(c):
 
 
 def closed_prompts(c):
-    """The prompts of the queue closed in the cycle: files docs/prompt/NNN-*.md (or of an area)
-    removed by a commit."""
+    """The prompts of the queues closed in the cycle: prompt files (PROMPT_FILE) removed by a
+    commit."""
     if c["rev"]:
         args = [c["rev"]]
     else:
         args = ["--since=" + c["lo"].isoformat(), "--until=" + c["hi"].isoformat(), "HEAD"]
     log = git("-c", "core.quotepath=false", "log", "--no-merges", "--diff-filter=D", "--name-only", "--format=", *args)
     return sorted({x.strip() for x in log.splitlines() if PROMPT_FILE.match(x.strip())})
+
+
+def skip_checks(c):
+    """The commits of the cycle that skip zw's cycle check with a `Skip-checks:` line."""
+    args = [c["rev"]] if c["rev"] else ["--since=" + c["lo"].isoformat(), "--until=" + c["hi"].isoformat(), "HEAD"]
+    return len(git("log", "--format=%h", "--extended-regexp", "--grep=^Skip-checks: *[^ ]", *args).split())
 
 
 # --------------------------------------------------------------------------- totals
@@ -1101,6 +1120,8 @@ def totals(c, ss, commits, mem, closed):
         "commits": len(commits),
         "read_per_commit": tk["read"] // len(commits) if commits else 0,
         "closed_prompts": len(closed),
+        "cycle_warnings": sum(s.cycle_warnings for s in ss),
+        "skip_checks": skip_checks(c),
         "read_per_prompt": tk["read"] // len(closed) if closed else 0,
         "memory": mem,
         "error_categories": dict(errs.most_common()),
@@ -1134,6 +1155,8 @@ COMPARE = [
     ("closings without «not verified»", "closing_no_not_verified"),
     ("closings without «retrospective»", "closing_no_retrospective"),
     ("sessions with `close` more than once", "closing_repeated"),
+    ("cycle check warnings", "cycle_warnings"),
+    ("commits with Skip-checks", "skip_checks"),
 ]
 
 
@@ -1227,6 +1250,8 @@ def write(c, ss, tot, prev, commits, files, rng, stat, config):
     a("- Git (%s): %d commits; %s; %s tokens read per commit; %d prompts closed, %s tokens read per closed prompt"
       % (rng, len(commits), stat or "no difference", mega(tot["read_per_commit"]), tot["closed_prompts"],
          mega(tot["read_per_prompt"]) if tot["closed_prompts"] else "-"))
+    a("- Cycle check of zw: %d warnings at a close, %d commits with `Skip-checks:`"
+      % (tot["cycle_warnings"], tot["skip_checks"]))
     a("")
     if tot.get("by_model_effort"):
         a("By model and effort of the turn that made the call (`effort` of the `assistant` record; "
@@ -1489,31 +1514,55 @@ def dialog(base, sid, chars):
     if len(files) != 1:
         sys.exit("%d sessions start with %s" % (len(files), sid))
     pend = []
+    # Turns and cache read of the stretch of work after a message, and of the whole session.
+    stretch, total = [0, 0], [0, 0]
+    seen, asked = set(), set()
 
     def flush():
         if pend:
             print("   [tools: %s%s]" % (", ".join(pend[:40]), " ...+%d" % (len(pend) - 40) if len(pend) > 40 else ""))
             pend.clear()
 
+    def close():
+        flush()
+        if stretch[0]:
+            print("   = %d turns, %s read" % (stretch[0], mega(stretch[1])))
+            stretch[:] = [0, 0]
+
     for o in records(files[0]):
         if o.get("isSidechain"):
             continue
+        own = (o.get("sessionId") or files[0].stem) == files[0].stem   # not copied from another session
+        msg = o.get("message") or {}
+        u = msg.get("usage")
+        if own and o.get("type") == "assistant" and isinstance(u, dict) and msg.get("id") not in seen:
+            seen.add(msg.get("id"))
+            for n in (stretch, total):
+                n[0] += 1
+                n[1] += u.get("cache_read_input_tokens") or 0
         m = human_message(o)
         if m:
-            flush()
+            close()
             print("\n##### USER %s\n%s" % ((o.get("timestamp") or "")[:16], clean(m[:8000])))
+        elif o.get("type") == "user" and isinstance(msg.get("content"), list):
+            if any(isinstance(c, dict) and c.get("tool_use_id") in asked and not c.get("is_error")
+                   for c in msg["content"]):
+                close()   # the user's answer to a question ends a stretch too
         elif o.get("type") == "assistant":
-            for c in (o.get("message") or {}).get("content") or []:
+            for c in msg.get("content") or []:
                 if not isinstance(c, dict):
                     continue
                 if c.get("type") == "tool_use":
+                    if c.get("name") == "AskUserQuestion":
+                        asked.add(c.get("id"))
                     i = c.get("input") or {}
                     d = i.get("description") or i.get("file_path") or i.get("skill") or i.get("pattern") or ""
                     pend.append(c.get("name", "?") + (":" + clean(str(d))[:60] if d else ""))
                 elif c.get("type") == "text" and c.get("text", "").strip():
                     flush()
                     print("\n--- CLAUDE\n" + clean(c["text"][:chars]))
-    flush()
+    close()
+    print("   = total: %d turns, %s read" % (total[0], mega(total[1])))
 
 
 # ------------------------------------------------------------------------------ main

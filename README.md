@@ -72,10 +72,25 @@ a subshell, a pipe or after `||` and it cannot tell where the push runs, every d
 
 **Code from a prompt:** when a code file of the project (`.py`, `.sh`, `.ts`, `.cpp`, `.gd`
 and the like; not Markdown) is about to change by Edit or Write and no prompt of the queues
-(`docs/prompt/`, `docs/<area>/prompt/`) is in progress, the guard gives Claude a notice, once per
+(`docs/prompt/`, `docs/<area>/prompt/`, under any folder) is in progress, the guard gives Claude a notice, once per
 session, without blocking: code changes only from a prompt, run by another session, unless you
 asked for that change now. A project without a queue gets no notice, and neither does a change
 made by a command.
+
+**Cycle check:** when a commit takes a prompt out of its queue and code changed since the prompt
+started, zw looks for: every verification command passed after the last change to the code; a
+review (`Code-Review: <level>` in the message after a `/code-review`, or `Code-Review: agent`
+after an agent ran); a `Lesson:` line. What is missing is told to Claude as a warning; nothing is
+blocked. `Skip-checks: <reason>` in the message skips it. The verification commands are those of
+`.claude/review.json`, each run in the foreground, alone or chained with `&&`:
+
+```json
+{ "verify": ["npm test", "npm run lint"] }
+```
+
+A command run in the background does not count: its exit code never reaches a hook. The check
+sees that a step was done, not that it was done well. What it sees is recorded in the plugin's
+data folder, outside git. A project without a prompt queue is not checked. It needs Python.
 
 **Project rules:** a project adds its own checks with its own `PreToolUse` hook in
 `.claude/settings.json`. Claude Code runs every matching hook, and a block from any of them wins.
@@ -88,9 +103,9 @@ skill names and their text are English.
 
 | Skill | What it does |
 | --- | --- |
-| `/zw:next [n]` | Brings the remote up to date and says if the branch is behind. Shows the prompt queues (`docs/prompt/` and `docs/<area>/prompt/`) together: what can start, what is in progress, what waits and on what. Checks that the session's model and effort match the prompt's `Execution` field, marks it in progress and starts it. |
+| `/zw:next [n]` | Brings the remote up to date and says if the branch is behind. Shows the prompt queues (`docs/prompt/` and `docs/<area>/prompt/`, under any folder) together: what can start, what is in progress, what waits and on what. Checks that the session's model and effort match the prompt's `Execution` field, marks it in progress and starts it. |
 | `/zw:close` | Runs the checks, compares point by point the request with what is done and not verified, updates the documents, writes down the changes left uncommitted, closes the prompt (removes its file and its row), two-line retrospective. |
-| `/zw:brief` | Writes a new prompt for the queue, with the model and effort that run it (`Sonnet, high effort` for code), or hands the current task over to a new session. |
+| `/zw:brief` | Writes a new prompt for the queue, with the model and effort that run it (`Sonnet, medium effort` for code), or hands the current task over to a new session. |
 | `/zw:decide` | Asks the user one choice per question, at most four, asks the reason, writes the decision and keeps the options not chosen. |
 | `/zw:fix` | A fix: first a check that fails, then the list of the cases the change touches, then the fix, the same fact in one place, all the checks run again. |
 | `/zw:verify [what]` | Verifies the work: reads the project's own "how to verify", runs its checks and looks at the result itself (screen, frames, log), keeps the user's data safe during the test, puts what only the user can check on the project's "to try by hand" list, and reports passed, failed and not verified. |
@@ -102,9 +117,11 @@ session) and a `README.md` with the queue table and the prompt model. Each promp
 with a header line: state (draft, ready, in progress), the prompts it comes after, the
 prompts it can run in parallel with. A closed prompt leaves the folder and stays in git.
 A larger project can keep one queue per area, `docs/<area>/prompt/` (one level under `docs/`,
-the area is the folder's name), beside `docs/prompt/` or instead of it. Prompt numbers are
-unique across the queues, so `NNN` alone finds a prompt; `/zw:next` shows it as `area/NNN`, and
-a dependency in another queue can be written that way.
+the area is the folder's name), beside `docs/prompt/` or instead of it. A queue may also sit
+under any folder of the repository (`app/docs/prompt/`; ignored folders are not read). Prompt
+numbers are unique across the queues, so `NNN` alone finds a prompt; `/zw:next` shows it with
+the folders that hold the queue in front, `docs` and `prompt` left out (`z-f/101`, `app/023`),
+and a dependency in another queue can be written that way.
 
 ### Review of a work cycle
 

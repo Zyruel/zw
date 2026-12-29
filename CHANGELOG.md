@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.9.6
+
+- A cycle check at the close of a prompt that changed code: a warning, nothing is blocked, when
+  the project's verification commands did not pass after the last change, or the commit has no
+  review or no `Lesson:` line. `Skip-checks: <reason>` skips it; `review` counts both. New hooks
+  on `Bash`, `PowerShell`, `Skill` and `Agent` calls, which need Python. To change in your
+  projects: add `"verify": [...]` to `.claude/review.json` with the commands that verify the
+  project, or the warning says the tests are not checked.
+- Prompt queues can sit under any folder of the repository (`app/docs/prompt/`,
+  `trips/japan/docs/prompt/`), not only in the root's `docs/`. `/zw:next` lists them all (from
+  git, so ignored folders are left out) with a new `coda.py list`, the guard sees a prompt in
+  progress in any of them, `brief` takes the next number across all, and the review counts the
+  prompts closed there. A prompt is named with the folders that hold its queue, `docs` and
+  `prompt` left out (`app/023`). To change in your projects: nothing; a review of a past cycle
+  may now count more closed prompts.
+- `close` and `release`: a commit that holds code reviewed by `close` ends its message with a
+  `Code-Review: <level>` line, and `release` reads from `git log` which code commits have no such
+  line, instead of looking for past reviews in the session transcripts. Commits made before this
+  version have no line, so the first release after it reviews them again. To change in your
+  projects: a rule on the form of commit messages that does not allow that line.
+- `release` and `review` write the command of the next step (`/zw:review <version>`,
+  `/zw:next <number>`) and no longer propose a session for it: a session started from a card
+  reports back, and the whole context of the first one is read again. To change in your
+  projects: nothing.
+- `review`, `collect.py --dialog`: after each of the user's messages (and answers to a question
+  of Claude) a line says how many turns and how many tokens read from the cache the work that
+  followed has cost, with the total at the end. To change in your projects: nothing.
+- `review`: a message the user sends while Claude is working was not seen; it is now listed,
+  counted among the user's messages and ends a stretch in `--dialog`. A review may count more
+  messages than the one before. To change in your projects: nothing.
+- `brief` and `next`: a prompt that changes code files is run by Sonnet at medium effort, not
+  high; `next` works it in a Sonnet session at medium effort or more, and opens one itself from a
+  session at medium or more. To change in your projects: the queue's README and the prompts not
+  yet run that say `Sonnet, high effort`.
+
 ## 0.9.5
 
 - `review`, data file: the messages that a button of the desktop app writes in the user's name

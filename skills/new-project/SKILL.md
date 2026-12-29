@@ -97,7 +97,8 @@ an existing document.
    holds. One file can hold more than one type (a CLAUDE.md is often rules, architecture and
    next steps together). A type with no file is missing.
 4. **Propose only what is missing**, usually the index, the decisions file and the queue (a
-   project with area queues `docs/<area>/prompt/` has its queue: do not propose `docs/prompt/`),
+   project with area queues `docs/<area>/prompt/`, or with queues under another folder
+   such as `app/docs/prompt/`, has its queue: do not propose `docs/prompt/`),
    and the list "to try by hand" (step 2 of the new mode) if the project keeps none, in the
    open items or in a file of its own. Show the map and ask which to create. A new file
    follows the project's existing style and language, and the name the project uses for the
@@ -153,8 +154,10 @@ in the model.
 
 A larger project may keep one queue per area, `docs/<area>/prompt/` (one level under `docs/`,
 the folder's name is the area), beside `docs/prompt/` or instead of it. Each has its own
-README with its table; the model is written once, and the other READMEs point to it. Prompt
-numbers are unique across the queues; a dependency in another queue is written `area/NNN`.
+README with its table; the model is written once, and the other READMEs point to it. Queues may
+also live under any folder of the repository (`app/docs/prompt/`). Prompt numbers are unique
+across the queues; a dependency in another queue is written with that queue's folders in front
+of the number, `docs` and `prompt` left out (`z-f/101`, `app/023`).
 `next`, `close`, `brief` and the guard read every queue.
 
 ## 5. Close

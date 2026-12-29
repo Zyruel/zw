@@ -96,11 +96,18 @@ m_var="changes $VAR in a settings file. Only the user writes that line: ask them
 m_cmd="$m_var If the command only reads a settings file, read it with Read, or put the script in a file and run that: a command with code written in line that names a settings file cannot be told from one that rewrites it."
 
 # --- Edit, Write, MultiEdit on a settings file ---------------------------------------------
+# in_progress FILE: the prompt's header line says it is in progress.
+in_progress() {
+    local l
+    [ -f "$1" ] || return 1
+    { read -r l; read -r l; } < "$1"
+    [[ $l == *"in corso"* || $l == *"in progress"* ]]
+}
 # code_notice: a code file of the project is about to change while no prompt of its queues is in
 # progress. Code changes only from a prompt (D-028 of zw), unless the user asked for that change
 # now: so this is a notice to Claude, not a block, and it comes once per session.
 code_notice() {
-    local root=${CLAUDE_PROJECT_DIR:-$dir} f=$file l s mark q
+    local root=${CLAUDE_PROJECT_DIR:-$dir} f=$file s mark q
     root=${root//\\//}
     # /c/x (Git Bash) and C:/x (what Claude writes) are the same place.
     [[ $root =~ ^/([a-zA-Z])/ ]] && root=${BASH_REMATCH[1]}:${root:2}
@@ -114,22 +121,28 @@ code_notice() {
     shopt -s nocasematch
     [[ $f == "$root"/* ]] || { shopt -u nocasematch; return; }
     shopt -u nocasematch
-    # The queues (D-045 of -z-w): docs/prompt/ and every docs/<area>/prompt/, one level down.
-    q=0
-    for f in "$root"/docs/prompt "$root"/docs/*/prompt; do [ -d "$f" ] && q=1; done
-    [ $q = 1 ] || return
-    for f in "$root"/docs/prompt/[0-9]*.md "$root"/docs/*/prompt/[0-9]*.md; do
-        [ -f "$f" ] || continue
-        { read -r l; read -r l; } < "$f"
-        [[ $l == *"in corso"* || $l == *"in progress"* ]] && return
-    done
     jstr session_id; s=$J
     mark=${CLAUDE_PLUGIN_DATA:-${TMPDIR:-/tmp}}/code-notice-${s:-none}
     [ -e "$mark" ] && return
+    # The queues (D-045 of -z-w): docs/prompt/ and docs/<area>/prompt/, under any folder. Those of
+    # the root's docs/ are read first, without a process; the others are asked to git (tracked and
+    # new files, not the ignored ones) only if none of those has a prompt in progress.
+    q=0
+    for f in "$root"/docs/prompt "$root"/docs/*/prompt; do [ -d "$f" ] && q=1; done
+    for f in "$root"/docs/prompt/[0-9]*.md "$root"/docs/*/prompt/[0-9]*.md; do
+        in_progress "$f" && return
+    done
+    while IFS= read -r -d '' f; do
+        [ -f "$root/$f" ] || continue
+        q=1
+        case ${f##*/} in [0-9]*) in_progress "$root/$f" && return ;; esac
+    done < <(git -C "$root" ls-files -co --exclude-standard -z -- ':(glob)**/docs/prompt/*.md' ':(glob)**/docs/*/prompt/*.md' 2>/dev/null)
     [ -d "${mark%/*}" ] || mkdir -p "${mark%/*}" 2>/dev/null
+    # Marked without a queue too: git is not asked again at every edit of the session.
     : > "$mark" 2>/dev/null
+    [ $q = 1 ] || return
     printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"%s"}}\n' \
-        "zw notice: you are about to change a code file (${file//\"/\'}) and no prompt of the queue (docs/prompt/ or docs/<area>/prompt/) is in progress. In this project code changes only from a prompt, run by another session (D-028 of zw): unless the user asked for this change now, stop, tell them, and offer to write the prompt with the brief skill. If they did ask, go on. This notice comes once per session."
+        "zw notice: you are about to change a code file (${file//\"/\'}) and no prompt of the queue (docs/prompt/ or docs/<area>/prompt/, under any folder) is in progress. In this project code changes only from a prompt, run by another session (D-028 of zw): unless the user asked for this change now, stop, tell them, and offer to write the prompt with the brief skill. If they did ask, go on. This notice comes once per session."
 }
 
 case $tool in
