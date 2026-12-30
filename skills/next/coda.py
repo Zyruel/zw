@@ -100,6 +100,21 @@ def find_prompt(queue, number):
     return files[0]
 
 
+def split_row(body):
+    """The cells of a table row, the last three read from the right. A cell may be empty, and
+    `\\|` is a pipe inside a cell."""
+    parts = re.split(r"(?<!\\)\|", body.strip()[1:])
+    if len(parts) > 1 and not parts[-1]:
+        del parts[-1]
+    if len(parts) > 4:
+        parts[:-3] = ["|".join(parts[:-3])]
+    return [c.strip() for c in parts]
+
+
+def join_row(cells):
+    return "|" + "|".join(" %s " % c if c else " " for c in cells) + "|"
+
+
 def table_rows(lines):
     """Index and cells of each row of the queue table: [title, state, after, parallel]."""
     rows = []
@@ -112,8 +127,7 @@ def table_rows(lines):
              re.match(r"^\|\s*\[(?:[^\[\]]|\[[^\[\]]*\])*\]\((?:\./)?(\d\w*)-[^)]*\.md(?:#[^)]*)?\)", body))
         if not m:
             continue
-        inner = body.strip().strip("|").strip()
-        cells = [c.strip() for c in inner.rsplit(" | ", 3)]
+        cells = split_row(body)
         if len(cells) != 4:
             continue  # not a queue row (another table of the README)
         rows.append((i, m.group(1), cells))
@@ -142,9 +156,9 @@ def start(queue, number, word):
     rlines = read_lines(readme)
     i, _, _ = find_row(table_rows(rlines), number, readme)
     body, end = split_end(rlines[i])
-    parts = body.strip().strip("|").strip().rsplit(" | ", 3)
+    parts = split_row(body)
     parts[1] = word
-    rlines[i] = "| " + " | ".join(parts) + " |" + end
+    rlines[i] = join_row(parts) + end
     write_lines(prompt, plines)
     write_lines(readme, rlines)
     print("%s: state \"%s\" in %s and in its row of %s" % (number, word, prompt.name, readme.name))

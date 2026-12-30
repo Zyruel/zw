@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.9.7
+
+- `close`: every code review finding is fixed, minor ones too. Only a finding whose fix needs a
+  new mechanism or a choice of yours is written in the open items. To change in your projects:
+  nothing; a project rule that tells `close` to defer nits now says the opposite.
+- `next` (zw#20): before marking a prompt in progress, it looks in today's files for each
+  section, entry or function the prompt cites as existing, and names the ones that are gone with
+  the commit that removed them. It now asks "update the prompt or run it as written?" only when
+  a cited entry changed, moved or is gone, or there is a new decision; commits that touch
+  nothing cited get one line. To change in your projects: nothing.
+- `review`, `collect.py` (zw#19): a session whose file is in more than one transcript folder of
+  the project (the main one and a worktree) was counted once per copy, and `--dialog` stopped
+  with "2 sessions start with …". It now counts once, from the biggest copy, with the subagents of
+  every folder. A cycle collected again can give lower numbers. To change in your projects:
+  nothing.
+- `next` and `close`, `coda.py`: a queue row with an empty cell (`| pronto | | |`) was not found,
+  and the script stopped with "0 rows of NNN". It is now read. To change in your projects:
+  nothing.
+
 ## 0.9.6
 
 - A cycle check at the close of a prompt that changed code: a warning, nothing is blocked, when

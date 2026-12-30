@@ -108,16 +108,26 @@ and only if the project is a git repository:
 2. The files the prompt names in "to read" and "to do" (the project's words for those
    sections) that exist. Leave out prompt files and queue READMEs: they change at every close.
    The commits since, on those files: `git log <commit>..HEAD --oneline -- <files>`.
-3. The project's register of decisions (the file its documents index names for decisions; if
+3. What the prompt cites, with or without commits in item 2. Each section, entry or function
+   it cites as existing (not what it asks to create): look for it in the file as it is now, by
+   a distinctive part of its name (a prompt often shortens titles). An old version of the file
+   proves nothing. If it is not there, look for where it moved; if it is gone, name it and the
+   commit that removed it (`git log -S"<part>" --oneline -- <file>`): the prompt is out of
+   date. If it is there and item 2 found commits on its file, `git diff <commit> HEAD --
+   <file>` says whether it changed.
+4. The project's register of decisions (the file its documents index names for decisions; if
    there is none, skip this item): what changed since, `git diff <commit> HEAD --unified=0 --
    <register>`, read for the entries added or changed (a hunk shows only the changed line: read
    the lines above it in the file for the entry's number). The commits say when an entry
    changed, not the date written inside it.
 
-If there is something, say it in a few lines (each commit with its subject, each decision by
-its number) and ask one question: update the prompt first (recommended) or run it as written.
-If the user says update, change the prompt file to match, tell them what you changed, and go
-on to step 4 with the updated prompt. If there is nothing, say nothing about this step.
+Ask only if a cited entry changed, moved or is gone, or the register has a new decision: say
+which in a few lines (each entry with the commit that changed or removed it, each new decision
+by its number) and ask one question: update the prompt first (recommended) or run it as
+written. Mark nothing in progress before the answer. If the user says update, change the prompt
+file to match, tell them what you changed, and go on to step 4 with the updated prompt.
+Otherwise do not ask: if items 2 or 4 found changes, say so in one line and go on; if they
+found none, say nothing about this step.
 
 ## 4. Mark it in progress
 

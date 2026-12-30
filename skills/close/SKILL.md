@@ -25,16 +25,15 @@ Claude commits; this skill is the order of the steps. Follow the project where i
   each new file of the session with `git add -N <file>` (its name goes in the index, not its
   content), so the review reads it. If the user already ran one after the last change to the
   code, skip it and say so.
-  Fix what it confirms and run the checks again. Every finding ends in one of three places:
-  fixed; shown wrong, with the line of code or the check that shows it; or written, before the
-  commit, in the project's open items (the file its docs index names for them): the file, the
-  failure scenario, and why it is not fixed. A finding that is minor (a nit) or that the
-  review did not verify is written too, unless it is fixed or shown wrong: leaving it only in
-  the hand over is not one of the three. Wrong means its failure scenario cannot happen; code
-  that was there before, or the same line elsewhere in the project, does not make it wrong.
-  If the project has no such
-  file, say so and propose where. The hand over says where each one is written, without
-  repeating it. A new mechanism is not built here: it becomes a prompt.
+  Fix every finding, minor ones (nits) included, and run the checks again; check one the
+  review did not verify, then fix it or show it wrong. Wrong means its failure scenario cannot
+  happen, shown by the line of code or the check; code that was there before, or the same line
+  elsewhere in the project, does not make it wrong. Only a finding whose fix needs a new
+  mechanism (that becomes a prompt) or a choice that is the user's is left unfixed: write it,
+  before the commit, in the project's open items (the file its docs index names for them),
+  with the file, the failure scenario and why it is not fixed. Leaving it only in the hand
+  over is not enough. If the project has no such file, say so and propose where. The hand
+  over says where each one is written, without repeating it.
 - **Second review, after a fix.** If a fix changed code, review each corrected function
   again in full, not only the fixed line, asking whether the same kind of problem is still
   in it: for a path, every form of it; for an input, every caller. `/code-review` cannot do

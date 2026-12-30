@@ -558,6 +558,18 @@ def transcript_folders(base):
     return out
 
 
+def longest(files):
+    """One file per name, the biggest, in order of name. A session that moves to a worktree
+    leaves a copy of its file in both folders, one the start of the other or identical (zw#19).
+    The copies are not merged by record: if two ever diverged, the records that only the smaller
+    one holds would be lost."""
+    kept = {}
+    for f in files:
+        if f.name not in kept or f.stat().st_size > kept[f.name].stat().st_size:
+            kept[f.name] = f
+    return [kept[n] for n in sorted(kept)]
+
+
 class Session:
     def __init__(self, sid, folder):
         self.sid = sid
@@ -847,18 +859,18 @@ COPIES = []     # sessions left out because they only copy another one
 
 def sessions(folders, lo, hi, rules, cats, build):
     found = []
-    for folder in folders:
-        for f in sorted(folder.glob("*.jsonl")):
-            s = Session(f.stem, folder.name)
-            if not examine(f, s, lo, hi, rules, cats, build):
-                continue
-            if s.copied and not s.tok["turns"] and not s.messages and not s.app_messages:
-                COPIES.append(s)    # only a copy of another session: nothing of its own to count
-                continue
-            for sf in sorted((folder / f.stem / "subagents").glob("*.jsonl")):
-                if examine(sf, s, lo, hi, rules, cats, build, sub=True):
-                    s.sub += 1
-            found.append(s)
+    for f in longest(f for d in folders for f in d.glob("*.jsonl")):
+        s = Session(f.stem, f.parent.name)
+        if not examine(f, s, lo, hi, rules, cats, build):
+            continue
+        if s.copied and not s.tok["turns"] and not s.messages and not s.app_messages:
+            COPIES.append(s)    # only a copy of another session: nothing of its own to count
+            continue
+        # From every folder: a subagent can be next to a copy that was not kept.
+        for sf in longest(sf for d in folders for sf in (d / f.stem / "subagents").glob("*.jsonl")):
+            if examine(sf, s, lo, hi, rules, cats, build, sub=True):
+                s.sub += 1
+        found.append(s)
     found.sort(key=lambda s: s.start or lo)
     return found
 
@@ -1510,7 +1522,7 @@ def write(c, ss, tot, prev, commits, files, rng, stat, config):
 # ---------------------------------------------------------------------------- dialog
 
 def dialog(base, sid, chars):
-    files = [f for d in transcript_folders(base) for f in d.glob("*.jsonl") if f.stem.startswith(sid)]
+    files = longest(f for d in transcript_folders(base) for f in d.glob("*.jsonl") if f.stem.startswith(sid))
     if len(files) != 1:
         sys.exit("%d sessions start with %s" % (len(files), sid))
     pend = []
