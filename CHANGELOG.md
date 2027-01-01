@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.8
+
+- Cycle check: closing a prompt with two commits (the code with `Code-Review:`, then the close
+  without it) no longer warns. When the closing message has no such line and all code is
+  committed, the line is read from the last commit of code since the prompt started. To change in
+  your projects: nothing.
+
 ## 0.9.7
 
 - `close`: every code review finding is fixed, minor ones too. Only a finding whose fix needs a

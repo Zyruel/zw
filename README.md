@@ -80,9 +80,11 @@ made by a command.
 **Cycle check:** when a commit takes a prompt out of its queue and code changed since the prompt
 started, zw looks for: every verification command passed after the last change to the code; a
 review (`Code-Review: <level>` in the message after a `/code-review`, or `Code-Review: agent`
-after an agent ran); a `Lesson:` line. What is missing is told to Claude as a warning; nothing is
-blocked. `Skip-checks: <reason>` in the message skips it. The verification commands are those of
-`.claude/review.json`, each run in the foreground, alone or chained with `&&`:
+after an agent ran; if the closing message has no such line and no code is left to commit, it is
+read from the last commit of code since the prompt started); a `Lesson:` line. What is missing is
+told to Claude as a warning; nothing is blocked. `Skip-checks: <reason>` in the message skips it.
+The verification commands are those of `.claude/review.json`, each run in the foreground, alone or
+chained with `&&`:
 
 ```json
 { "verify": ["npm test", "npm run lint"] }

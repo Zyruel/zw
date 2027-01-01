@@ -14,7 +14,8 @@ never committed) it looks at what should be there, if code changed since the pro
 
   - every verification command passed after the last change to a code file;
   - `Code-Review: <level>` in the message and a `/code-review` recorded, or `Code-Review: agent`
-    and an agent started after the last change;
+    and an agent started after the last change. When the message has no `Code-Review:` line and no
+    code is left to commit, the line is read from the last commit since the start that touches code;
   - a `Lesson:` line.
 
 `Skip-checks: <reason>` in the message skips it. It only warns (additionalContext) and records:
@@ -278,7 +279,7 @@ def closing(repo, found):
 
 
 def changed_code(repo, records, path):
-    """The code files changed since the prompt started."""
+    """The code files changed since the prompt started, when that was, and from which commit."""
     m = queue_file(path)
     queue, number = path.rsplit("/", 1)[0], re.match(r"\d+", m.group(3)).group(0)
     # the first start: a later one (the prompt resumed, or set back to ready) would leave out
@@ -291,7 +292,26 @@ def changed_code(repo, records, path):
     since = start["t"] if start else float((git(repo, "log", "-1", "--format=%ct", base) or "").strip() or 0)
     names = (git(repo, "diff", "--name-only", base, "--") or "").splitlines()
     names += (git(repo, "ls-files", "-o", "--exclude-standard") or "").splitlines()
-    return sorted({n for n in names if CODE.search(n)}), since
+    return sorted({n for n in names if CODE.search(n)}), since, base
+
+
+def earlier_review_line(repo, base):
+    """`Code-Review:` of the last commit since `base` that touches code, when all code is committed."""
+    pending = (git(repo, "diff", "--name-only", "HEAD", "--") or "").splitlines()
+    pending += (git(repo, "ls-files", "-o", "--exclude-standard") or "").splitlines()
+    if any(CODE.search(n) for n in pending):
+        return ""
+    # one block per commit, newest first: the hash, then the files it touches
+    # --cc: a merge lists the files it changed against both parents, not nothing
+    log = git(repo, "log", "--cc", "--format=%x00%H", "--name-only", base + "..HEAD") or ""
+    for block in log.split("\0")[1:]:
+        head, *names = block.split("\n")
+        if any(CODE.search(n) for n in names):
+            message = git(repo, "log", "-1", "--format=%B", head) or ""
+            # at line start only: the quote `trailer` allows is the one of a command
+            mark = re.search(r"^[ \t]*Code-Review:[ \t]*(\S.*?)[ \t]*$", message, re.M)
+            return mark.group(1) if mark else ""
+    return ""
 
 
 def message_of(repo, command, found):
@@ -323,7 +343,7 @@ def trailer(text, name):
 
 def check(repo, found, command, path, committed):
     records = read(repo)
-    code, started = changed_code(repo, records, path)
+    code, started, base = changed_code(repo, records, path)
     if not code:
         return None
     message = message_of(repo, command, found)
@@ -349,9 +369,10 @@ def check(repo, found, command, path, committed):
     agent = any(r["kind"] == "agent" and r["t"] >= edited for r in records)
     reviewed = any(r["kind"] == "review" and r["t"] >= started for r in records)
     if committed:
-        mark = trailer(message, "Code-Review")
+        mark = trailer(message, "Code-Review") or earlier_review_line(repo, base)
         if not mark:
-            missing.append("review: no `Code-Review: <level>` or `Code-Review: agent` line in the message")
+            missing.append("review: no `Code-Review: <level>` or `Code-Review: agent` line in the message "
+                           "(or, with all code committed, in the last commit of code)")
         elif mark.lower() == "agent":
             if not agent:
                 missing.append("review: `Code-Review: agent`, but no agent started after the last change to the code")
